@@ -4,6 +4,8 @@
  * são sempre derivados do último registro, nunca guardados.
  */
 
+import { intervaloMamadaPorHorario, vigiliaPorHorario, dormiuDesdeMamada } from './previsao.js';
+
 const KEY = 'rotina-bebe:v1';
 export const MS_MIN = 60000;
 export const MS_HOUR = 3600000;
@@ -549,12 +551,29 @@ export function awakeGaps(ref = Date.now()) {
 }
 
 /**
- * Janela de sono personalizada para um período: { min, max, personal, n, periodo, escopo }.
- * `escopo` diz de onde veio: 'periodo', 'geral' (todos os períodos) ou 'idade'.
+ * Janela de sono personalizada: { min, max, personal, n, periodo, escopo }.
+ * `escopo` diz de onde veio: 'horario' (o que o bebê costuma fazer quando
+ * acorda nesse horário — ver previsao.js), 'periodo', 'geral' (todos os
+ * períodos) ou 'idade'. Com `wake` (o acordar), tenta primeiro o horário.
  */
-export function personalWakeWindow(ref = Date.now(), periodo = periodoDe(ref)) {
+export function personalWakeWindow(ref = Date.now(), periodo = periodoDe(ref), wake = null) {
   const base = wakeWindow(ref);
   const todos = awakeGaps(ref);
+  const mid = (base.min + base.max) / 2;
+  const meia = Math.max(10, (base.max - base.min) / 2 * 0.75); // faixa um pouco mais estreita
+  const limitar = (v) => Math.min(base.max * 1.4, Math.max(base.min * 0.6, v));
+  const janela = (centro, n, escopo) => ({
+    d: base.d, min: Math.round(centro - meia), max: Math.round(centro + meia), personal: true, n, periodo, escopo,
+  });
+
+  if (wake != null) {
+    const k = vigiliaPorHorario(state.events, { wake, now: ref });
+    if (k) {
+      const peso = Math.min(1, k.peso / PERSONAL_FULL_SAMPLES);
+      return { ...janela(mid * (1 - peso) + limitar(k.min) * peso, k.n, 'horario'), hora: k.hora };
+    }
+  }
+
   const doPeriodo = todos.filter((g) => g.periodo === periodo);
   let amostras = null; let escopo = 'idade';
   if (doPeriodo.length >= PERSONAL_MIN_SAMPLES) { amostras = doPeriodo; escopo = 'periodo'; }
@@ -562,11 +581,7 @@ export function personalWakeWindow(ref = Date.now(), periodo = periodoDe(ref)) {
   if (!amostras) return { ...base, personal: false, n: todos.length, periodo, escopo };
   const gaps = amostras.map((g) => g.min);
   const peso = Math.min(1, gaps.length / PERSONAL_FULL_SAMPLES);
-  const mid = (base.min + base.max) / 2;
-  const alvo = Math.min(base.max * 1.4, Math.max(base.min * 0.6, median(gaps)));
-  const centro = mid * (1 - peso) + alvo * peso;
-  const meia = Math.max(10, (base.max - base.min) / 2 * 0.75); // faixa um pouco mais estreita
-  return { d: base.d, min: Math.round(centro - meia), max: Math.round(centro + meia), personal: true, n: gaps.length, periodo, escopo };
+  return janela(mid * (1 - peso) + limitar(median(gaps)) * peso, gaps.length, escopo);
 }
 
 /** Próxima soneca sugerida: { wake, start, end, window } — ou null se dormindo/sem dados. */
@@ -574,10 +589,11 @@ export function nextNap(ref = Date.now()) {
   if (state.activeSleep) return null;
   const wake = lastWakeAt();
   if (!wake) return null;
-  // O período que vale é o de quando a soneca deve acontecer, não o de agora.
+  // Sem histórico no horário, o período que vale é o de quando a soneca deve
+  // acontecer, não o de agora.
   const base = wakeWindow(ref);
   const periodo = periodoDe(wake + ((base.min + base.max) / 2) * MS_MIN);
-  const w = personalWakeWindow(ref, periodo);
+  const w = personalWakeWindow(ref, periodo, wake);
   return { wake, start: wake + w.min * MS_MIN, end: wake + w.max * MS_MIN, window: w };
 }
 
@@ -602,13 +618,40 @@ export function recentFeedIntervalMin(ref = Date.now(), periodo = periodoDe(ref)
   return Math.round(Math.min(cfg * 1.5, Math.max(cfg * 0.5, median(usar.map((g) => g.min)))));
 }
 
-/** Próxima mamada prevista pelo padrão recente do período (modo 'media'). */
-export function predictedFeedAt() {
+/**
+ * Próxima mamada no modo 'media', com a explicação de onde veio:
+ * { at, min, escopo: 'horario'|'periodo'|'fixo', hora?, dormindo?, periodo? }.
+ *
+ * Primeiro, o padrão do HORÁRIO da última mamada (previsao.js): depois da
+ * mamada das 20h em que o bebê dormiu, o que costuma vir é a das ~2h, não a
+ * média da noite. Sem histórico no horário, cai na média do período; sem
+ * isso, no intervalo configurado.
+ */
+export function feedPrediction(ref = Date.now()) {
   const ultima = lastEvent('feed');
   if (!ultima) return null;
-  const intervalo = recentFeedIntervalMin(Date.now(), periodoDe(ultima.at));
-  if (intervalo == null) return nextFeedAt(); // sem histórico: intervalo configurado
-  return ultima.at + intervalo * MS_MIN;
+  const dormindo = dormiuDesdeMamada(state.events, ultima, { now: ref, sonoAtivoDesde: state.activeSleep?.startAt ?? null });
+  const k = intervaloMamadaPorHorario(state.events, { ref: ultima.at, now: ref, dormindo });
+  if (k) return { at: ultima.at + k.min * MS_MIN, min: k.min, escopo: 'horario', hora: k.hora, dormindo };
+  const periodo = periodoDe(ultima.at);
+  const intervalo = recentFeedIntervalMin(ref, periodo);
+  if (intervalo != null) return { at: ultima.at + intervalo * MS_MIN, min: intervalo, escopo: 'periodo', periodo };
+  return { at: nextFeedAt(), min: state.settings.feedIntervalMin, escopo: 'fixo' };
+}
+
+/** Próxima mamada prevista pelo padrão recente (modo 'media'). */
+export function predictedFeedAt(ref = Date.now()) {
+  return feedPrediction(ref)?.at ?? null;
+}
+
+/**
+ * Passo da agenda depois de uma mamada (futura) em `t`, em ms: o padrão do
+ * horário (sem saber se o bebê vai dormir), senão o do período.
+ */
+function passoMamada(t, agora) {
+  const k = intervaloMamadaPorHorario(state.events, { ref: t, now: agora });
+  if (k) return k.min * MS_MIN;
+  return (recentFeedIntervalMin(agora, periodoDe(t)) ?? state.settings.feedIntervalMin) * MS_MIN;
 }
 
 /** Modo escolhido nos Ajustes para prever a próxima mamada. */
@@ -822,12 +865,11 @@ export function agenda(horas = 24) {
   const limite = agora + horas * MS_HOUR;
   const linhas = [];
 
-  // No modo 'media' cada passo usa o padrão do período em que cai (a
-  // madrugada costuma ser mais espaçada); no 'intervalo', o passo é fixo.
-  const passo = (t) => {
-    if (feedMode() === 'intervalo') return state.settings.feedIntervalMin * MS_MIN;
-    return (recentFeedIntervalMin(agora, periodoDe(t)) ?? state.settings.feedIntervalMin) * MS_MIN;
-  };
+  // No modo 'media' cada passo usa o padrão do horário em que cai (a mamada
+  // de dormir segura bem mais que as da tarde); no 'intervalo', é fixo.
+  const passo = (t) => (feedMode() === 'intervalo'
+    ? state.settings.feedIntervalMin * MS_MIN
+    : passoMamada(t, agora));
   let proximaMamada = feedTargetAt();
   if (proximaMamada) {
     while (proximaMamada < agora) proximaMamada += passo(proximaMamada);
