@@ -252,7 +252,7 @@ function cardJanelaSono() {
   let titulo; let sub; let quando; let estado = '';
   if (agora < nap.start) {
     titulo = 'Próxima soneca';
-    sub = `acordado há ${acordado} · janela ${w.min}–${w.max}min${w.personal ? ` (padrão ${w.escopo === 'periodo' ? `da ${w.periodo}` : 'recente'})` : ''}`;
+    sub = `acordado há ${acordado} · janela ${w.min}–${w.max}min${w.personal ? ` (padrão ${w.escopo === 'horario' ? `das ~${horaRedonda(w.hora)}` : w.escopo === 'periodo' ? `da ${w.periodo}` : 'recente'})` : ''}`;
     quando = `~${fmtTime(nap.start)}`;
   } else if (agora < nap.end) {
     titulo = 'Hora da soneca 🌙';
@@ -635,14 +635,25 @@ function renderHero(container) {
   container.append(chips);
 }
 
+/** "20h" / "2h30" a partir de uma hora fracionária (arredonda para 30 min). */
+function horaRedonda(h) {
+  const meia = Math.round(h * 2) / 2;
+  const hh = Math.floor(meia) % 24;
+  return meia % 1 ? `${hh}h30` : `${hh}h`;
+}
+
 /** De onde vem a previsão da próxima mamada, conforme o modo dos Ajustes. */
 function subProximaMamada() {
   const cfg = fmtMin(state.settings.feedIntervalMin);
   if (S.feedMode() === 'intervalo') return `intervalo fixo: ${cfg} após o fim da última`;
-  const periodo = S.periodoDe(S.lastEvent('feed').at);
-  const intervalo = S.recentFeedIntervalMin(Date.now(), periodo);
-  const de = { dia: 'do dia', noite: 'da noite', madrugada: 'da madrugada' }[periodo];
-  return intervalo ? `média ${de}: a cada ~${fmtMin(intervalo)}` : `sem histórico ainda: a cada ${cfg}`;
+  const p = S.feedPrediction();
+  if (!p || p.escopo === 'fixo') return `sem histórico ainda: a cada ${cfg}`;
+  if (p.escopo === 'horario') {
+    const estado = p.dormindo ? ' quando ele dorme depois' : '';
+    return `padrão da mamada das ~${horaRedonda(p.hora)}${estado}: ~${fmtMin(p.min)}`;
+  }
+  const de = { dia: 'do dia', noite: 'da noite', madrugada: 'da madrugada' }[p.periodo];
+  return `média ${de}: a cada ~${fmtMin(p.min)}`;
 }
 
 function renderAgora() {
