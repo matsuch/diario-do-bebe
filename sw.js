@@ -1,5 +1,5 @@
 /* Service worker: deixa o app abrir offline (madrugada, dados ruins, avião). */
-const CACHE = 'rotina-bebe-v50';
+const CACHE = 'rotina-bebe-v51';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const ARQUIVOS = [
   './assets/js/crescimento.js',
   './assets/js/fases.js',
   './assets/js/who-lms.js',
-  './assets/js/ntfy.js',
+  './assets/js/push.js',
   './assets/js/sync.js',
   './assets/js/musicas.js',
   './assets/icons/icon-192.png',
@@ -57,6 +57,20 @@ self.addEventListener('fetch', (e) => {
       return res;
     })),
   );
+});
+
+// Aviso que chega do servidor (/api/cron) por Web Push, com o app fechado.
+self.addEventListener('push', (e) => {
+  let dados = {};
+  try { dados = e.data ? e.data.json() : {}; } catch { dados = { body: e.data?.text() }; }
+  const titulo = dados.title || 'Rotina do Bebê';
+  e.waitUntil(self.registration.showNotification(titulo, {
+    body: dados.body || '',
+    tag: dados.tag,
+    icon: './assets/icons/icon-192.png',
+    badge: './assets/icons/icon-192.png',
+    data: { url: dados.url || './index.html' },
+  }));
 });
 
 // Tocar na notificação abre (ou foca) o app.

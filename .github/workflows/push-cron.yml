@@ -2,7 +2,7 @@
 #
 # NÃO hospeda nada (o app está na Vercel). Este workflow só "cutuca" o endpoint
 # /api/cron na Vercel de tempos em tempos; é lá que os pushes são calculados e
-# enviados pelo ntfy, sempre a partir do estado atual da rotina.
+# enviados por Web Push, sempre a partir do estado atual da rotina.
 #
 # Precisa de 1 segredo no repositório (Settings → Secrets and variables →
 # Actions → New repository secret):

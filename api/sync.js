@@ -9,7 +9,7 @@
  * O código de família nunca é gravado em claro: guardamos só sha256(código+PEPPER).
  */
 import { neon } from '@neondatabase/serverless';
-import { createHash } from 'node:crypto';
+import { familyKey } from '../lib/family-key.mjs';
 import { applySync } from '../lib/sync-core.mjs';
 
 // Inicialização preguiçosa: não quebra no cold start se DATABASE_URL faltar.
@@ -19,10 +19,6 @@ function getSql() {
   return _sql;
 }
 const sql = (strings, ...values) => getSql()(strings, ...values);
-
-function familyKey(code) {
-  return createHash('sha256').update(`${code}::${process.env.SYNC_PEPPER || ''}`).digest('hex');
-}
 
 let schemaPronto = null;
 function ensureSchema() {

@@ -33,7 +33,7 @@ create table if not exists active_timers (
 create index if not exists active_family_updated on active_timers (family_key, updated_at);
 
 -- Dedup dos avisos automáticos: garante que cada lembrete (mamada/remédio/troca)
--- vá pro ntfy uma vez só, mesmo com o /api/cron rodando a cada poucos minutos.
+-- seja enviado uma vez só, mesmo com o /api/cron rodando a cada poucos minutos.
 -- Criada pela função /api/cron. `key` identifica o lembrete (ex.: feed:<epoch>).
 create table if not exists sent_pushes (
   family_key text not null,
@@ -41,3 +41,15 @@ create table if not exists sent_pushes (
   sent_at    timestamptz not null default now(),
   primary key (family_key, key)
 );
+
+-- Aparelhos inscritos no Web Push (notificação nativa). Criada por /api/push e
+-- /api/cron. Uma linha por aparelho; apagada quando o serviço de push diz 404/410.
+create table if not exists push_subscriptions (
+  endpoint   text primary key,
+  family_key text not null,
+  sub        jsonb not null,               -- { endpoint, keys: { p256dh, auth } }
+  device     text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subs_family on push_subscriptions (family_key);

@@ -29,7 +29,7 @@ celulares e avisos automáticos são opcionais.
 | **Remédios** | Cada remédio com seu intervalo. "Tomei agora" recalcula a próxima dose sozinho. Já vem com Cefalexina 6h, Paracetamol 8h e Profenid 12h — é só editar ou apagar. |
 | **Diário** | Só gráficos: os números de hoje e três barras dos **últimos 7 dias** — sono, xixis e cocôs — com o valor de cada dia rotulado. |
 | **Evolução** | Um **guia personalizado da fase do bebê**, calculado pela data de nascimento: "hoje seu bebê está com 5 semanas" e, embaixo, o que costuma acontecer agora em **seis áreas** (desenvolvimento, sono, comportamento, corpo e aparência, alimentação e sentidos), **o que ele pode estar sentindo**, **o que você pode fazer** e **quando procurar orientação** — com a rede de segurança de urgência enquanto o bebê é pequeno. Nas primeiras 8 semanas o guia é **semana a semana**; depois abre em meses e faixas. Uma **régua de fases** deixa espiar o que vem antes e depois. Quando a idade cai numa janela de **salto de desenvolvimento**, entra um card explicando o que os pais podem perceber — sempre como possibilidade, nunca como calendário exato (veja abaixo). Mais abaixo continuam **peso e altura** com o **percentil da curva da OMS** para a idade e o sexo, e a média de xixis, cocôs e sono dos últimos 7 dias comparada com a referência da idade. Onde não há referência honesta — a frequência de cocô depois das primeiras semanas — o app diz "sem meta" em vez de inventar uma. **Referências gerais: não é conselho médico.** |
-| **Ajustes** | Na **engrenagem do canto superior direito**, disponível em qualquer aba: nome e nascimento do bebê, **como prever a próxima mamada** (pelo padrão do bebê naquele horário do dia — a mamada de dormir das 20h segura bem mais que as da tarde — ou por intervalo fixo; ver `assets/js/previsao.js`), avisos, sincronização, push pelo ntfy e backup dos dados. |
+| **Ajustes** | Na **engrenagem do canto superior direito**, disponível em qualquer aba: nome e nascimento do bebê, **como prever a próxima mamada** (pelo padrão do bebê naquele horário do dia — a mamada de dormir das 20h segura bem mais que as da tarde — ou por intervalo fixo; ver `assets/js/previsao.js`), notificações, sincronização e backup dos dados. |
 
 ## De onde vem o conteúdo do guia de fases
 
@@ -64,24 +64,17 @@ difícil, com a ressalva explícita de que não acontece do mesmo jeito com todo
 em "o que pode estar acontecendo" é descrito a partir de desenvolvimento infantil (AAP/CDC), não do
 livro.
 
-## Notificações push pelo ntfy (recomendado — simples, sem servidor)
+## Notificações (Web Push)
 
-A forma mais fácil de receber os avisos como **push**, inclusive de madrugada, é o
-[**ntfy**](https://ntfy.sh) — grátis, open-source, sem conta e sem servidor próprio.
+Os avisos chegam como **notificação nativa do celular**, mesmo com o app fechado.
+Quem decide a hora é o servidor (`/api/cron`), a partir da rotina sincronizada.
 
-1. Instale o app **ntfy** ([iOS](https://apps.apple.com/app/ntfy/id1625396347) /
-   [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy)).
-2. No Rotina do Bebê: **Ajustes → Push pelo ntfy** → ligue. O app já sugere um
-   **tópico** aleatório (ex.: `rotina-bebe-x7k9m2`).
-3. No app ntfy, assine **o mesmo tópico** (o parceiro(a) pode assinar também, no
-   celular dele). Toque em **Enviar teste** para conferir.
-4. Antes de dormir, toque em **Programar lembretes da noite** — o ntfy usa
-   **entrega agendada** e dispara os avisos na hora certa **mesmo com o app fechado**.
-
-> O tópico é **público para quem souber o nome** — use um nome aleatório e não o
-> compartilhe. Registrar uma mamada fora do horário previsto pode fazer um aviso já
-> agendado chegar no horário antigo (o ntfy não cancela agendados); por isso o botão
-> é para programar a noite pouco antes de dormir.
+1. Ligue a **sincronização** (Ajustes).
+2. **iPhone (iOS 16.4+):** abra o endereço no **Safari** → Compartilhar →
+   *Adicionar à Tela de Início* e abra o app pelo ícone. Numa aba do Safari ou do
+   Chrome, ou num atalho criado pelo Chrome, o iOS não libera notificações.
+3. Ajustes → **Notificações** → *Ativar notificações* → permitir. *Enviar teste* confere.
+4. Cada aparelho da família ativa no próprio celular; todos recebem os avisos.
 
 ## Como usar no celular
 
@@ -92,61 +85,9 @@ A forma mais fácil de receber os avisos como **push**, inclusive de madrugada, 
 
 ### Sobre os avisos ⚠️
 
-O sininho no topo liga as notificações, mas **navegador só avisa com o app aberto ou
-há pouco tempo em segundo plano** — no iPhone isso é ainda mais limitado. Para
-receber avisos com o app fechado (madrugada), use o **push pelo ntfy** (acima) e o
-botão *Programar lembretes da noite*. Como rede de segurança, vale manter também os
-**alarmes do celular**; a *Agenda do dia* ajuda a acertar os horários. O app em si
-serve para saber *quanto falta* e *o que já foi feito*.
-
-## Sincronizar entre celulares (Vercel + Neon)
-
-Para o seu celular e o do parceiro(a) verem e registrarem **a mesma rotina**, o app
-sincroniza por um **código de família** através de uma função serverless na
-[Vercel](https://vercel.com) com banco [Neon](https://neon.tech) (Postgres). Os
-eventos sincronizam um a um (nada se sobrescreve quando os dois registram juntos); o
-perfil (nome, remédios, ajustes) sincroniza por última-edição-vence.
-
-**O que está em andamento também aparece nos dois.** Mamada, soneca e arroto viram
-registro só quando encerram — mas o cronômetro rodando é sincronizado à parte, um por
-tipo: quem inicia a soneca no celular dele faz ela surgir no dela (com *por Fulano*, se
-o aparelho tiver apelido em **Ajustes → Quem usa este aparelho**), quem corrige o
-início muda o cronômetro dos dois, e quem encerra apaga dos dois.
-
-O relógio em si não depende da rede: os dois celulares contam a partir do mesmo
-instante de início, cada um no seu tique de 1s — se lá marca 10 min, aqui marca 10 min.
-Só as viradas viajam (começou, corrigi, encerrei), e elas vão na hora: ~150ms para
-subir, e o outro lado pergunta a cada 1,5s com cronômetro rodando, 5s com o app aberto
-e parado, 30s em segundo plano (tela apagada gasta pouca bateria e poucos dados — e ao
-voltar para o app a busca é imediata). Se quiser mexer nesse equilíbrio, é a constante
-`INTERVALO` em [`assets/js/sync.js`](assets/js/sync.js).
-
-O robô dos avisos também respeita o que está em andamento: ninguém recebe "hora da
-mamada" enquanto o outro já está amamentando.
-
-> Sincronização é **opcional**. Sem ela, o app segue funcionando local e offline. Ela
-> só funciona quando publicado na Vercel (o GitHub Pages não roda backend).
-
-**1) Banco no Neon** (grátis): crie um projeto em neon.tech e copie a *connection
-string* (algo como `postgresql://...@...neon.tech/neondb?sslmode=require`). As tabelas
-são criadas sozinhas na primeira sincronização (esquema em [`db/schema.sql`](db/schema.sql)).
-
-**2) Publicar na Vercel**: importe este repositório em vercel.com/new e adicione, em
-**Settings → Environment Variables**:
-
-| Variável | Valor |
-|---|---|
-| `DATABASE_URL` | a connection string do Neon |
-| `SYNC_PEPPER` | um segredo qualquer (embaralha o código antes de virar chave no banco) |
-
-Faça o deploy. O app fica em `https://<seu-projeto>.vercel.app` e a sincronização
-em `POST /api/sync`.
-
-**3) No app** (nos dois celulares): **Ajustes → Sincronizar entre celulares** → ligue,
-use **o mesmo código** nos dois (gere um no primeiro e copie para o segundo) →
-*Sincronizar agora*. Pronto. Vale preencher *Quem usa este aparelho* ("Mamãe",
-"Papai") em cada celular: é o nome que o outro vê quando você inicia uma mamada ou
-soneca. Ele fica só no aparelho — não vai para o perfil da família.
+Os avisos dependem do despertador do servidor (veja *Avisos automáticos*), que pode
+atrasar alguns minutos. Como rede de segurança, vale manter também os **alarmes do
+celular**; a *Agenda do dia* ajuda a acertar os horários.
 
 > ⚠️ Quem tiver o código acessa os dados da família — use um código difícil de
 > adivinhar e não o compartilhe fora do casal.
@@ -156,13 +97,14 @@ A cada `git push` na branch principal, a Vercel republica sozinha.
 ## Avisos automáticos (cron)
 
 A função `api/cron.js` calcula, a partir do estado sincronizado da rotina, quais
-avisos estão na hora e os envia pelo ntfy. Quem a dispara é o workflow
+avisos estão na hora e os envia por Web Push a todos os aparelhos inscritos da família. Quem a dispara é o workflow
 [`.github/workflows/push-cron.yml`](.github/workflows/push-cron.yml), que "cutuca"
 o endpoint periodicamente.
 
 | Onde | Variável | Valor |
 |---|---|---|
 | Vercel | `PUSH_CRON_SECRET` | segredo compartilhado com o despertador |
+| Vercel | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | par do Web Push (`npx web-push generate-vapid-keys`) |
 | GitHub → Secrets and variables → Actions | `PUSH_CRON_SECRET` | o mesmo valor |
 | GitHub (opcional) | `PUSH_CRON_URL` | se o domínio da Vercel mudar |
 
@@ -194,9 +136,10 @@ assets/js/store.js         estado + localStorage; eventos são a fonte da verdad
 assets/js/format.js        formatação de horas, durações e contagens regressivas
 assets/js/fases.js         guia por fase: conteúdo por idade, saltos e fontes
 assets/js/app.js           renderização das telas, interações e avisos
-assets/js/ntfy.js          push simples via ntfy.sh (imediato e agendado)
+assets/js/push.js          ativa a notificação nativa (Web Push) no aparelho
 assets/js/sync.js          sincronização entre celulares (cliente do /api/sync)
 api/sync.js                função serverless da Vercel (sincroniza via Neon)
+api/push.js                inscreve/desinscreve aparelhos no Web Push
 api/cron.js                função serverless que envia os avisos automáticos
 lib/sync-core.mjs          núcleo do sync (sem dependências, testável)
 lib/agenda-core.mjs        cálculo da agenda de mamadas e doses

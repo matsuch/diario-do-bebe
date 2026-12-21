@@ -15,7 +15,7 @@ function teste(nome, fn) {
 
 const perfilBase = () => ({
   baby: { name: 'Teresa' },
-  settings: { feedIntervalMin: 180, ntfy: { enabled: true, topic: 't' } },
+  settings: { feedIntervalMin: 180 },
   // Recorrente a cada 8h ancorado em 02:00; às 10:00 vence uma ocorrência.
   meds: [{ id: 'med-x', name: 'Paracetamol', category: 'remedio', startAt: 2 * MS_HOUR, repeat: { every: 8, unit: 'hour' }, active: true }],
 });
@@ -119,7 +119,7 @@ teste('dueReminders: med no formato legado (intervalHours) dispara corretamente'
   const now = 11 * MS_HOUR;
   const perfil = {
     baby: { name: 'Teresa' },
-    settings: { feedIntervalMin: 180, ntfy: { enabled: true, topic: 't' } },
+    settings: { feedIntervalMin: 180 },
     meds: [{ id: 'med-cefa', name: 'Cefalexina', active: true, intervalHours: 6 }],
   };
   const evs = [{ type: 'med', medId: 'med-cefa', at: 5 * MS_HOUR, deleted: false }];

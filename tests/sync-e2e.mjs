@@ -84,7 +84,7 @@ const sonoAtivo = (page) => page.evaluate(() => JSON.parse(localStorage.getItem(
 const contarTipo = (page, tipo) => page.evaluate((t) => JSON.parse(localStorage.getItem('rotina-bebe:v1')).events.filter((e) => e.type === t && !e.deleted).length, tipo);
 
 await new Promise((r) => servidor.listen(PORTA, r));
-const exe = ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium/chrome-linux/chrome'].find((p) => fs.existsSync(p));
+const exe = ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium/chrome-linux/chrome', '/opt/pw-browsers/chromium'].find((p) => fs.existsSync(p));
 const browser = await chromium.launch(exe ? { executablePath: exe } : {});
 try {
   const A = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();

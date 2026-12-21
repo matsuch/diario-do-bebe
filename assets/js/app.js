@@ -7,7 +7,7 @@ import {
 } from './format.js';
 import * as CRESC from './crescimento.js';
 import * as GUIA from './fases.js';
-import * as NTFY from './ntfy.js';
+import * as PUSH from './push.js';
 import * as SYNC from './sync.js';
 import { MUSICAS, MOMENTOS } from './musicas.js';
 
@@ -2106,7 +2106,6 @@ function renderAjustes() {
   setVal('#setSex', state.baby.sex || '');
   $('#setInterval').value = String(state.settings.feedIntervalMin);
   renderModoMamada();
-  $('#setNotify').checked = !!state.settings.notify && Notification.permission === 'granted';
   const totalRegistros = state.events.filter((e) => !e.deleted).length;
   $('#version').textContent = `Rotina do Bebê · ${totalRegistros} registros`;
 
@@ -2116,13 +2115,8 @@ function renderAjustes() {
   setVal('#syncDevice', S.deviceName());
   renderSyncStatus();
 
-  const ntfy = state.settings.ntfy;
-  $('#ntfyEnabled').checked = !!ntfy.enabled;
-  $('#ntfyFields').hidden = !ntfy.enabled;
-  setVal('#ntfyServer', ntfy.server);
-  setVal('#ntfyTopic', ntfy.topic);
-  $('#ntfyOnReminder').checked = !!ntfy.onReminder;
-  setVal('#ntfyDiaper', (state.settings.reminders?.diaperTimes || []).join(', '));
+  setVal('#pushDiaper', (state.settings.reminders?.diaperTimes || []).join(', '));
+  renderPush();
 }
 
 /** Texto do modo de previsão da mamada (média × intervalo fixo) nos Ajustes. */
@@ -2171,83 +2165,6 @@ function baixarBackup() {
   toast('Backup gerado');
 }
 
-/* ================================================================ avisos */
-
-const NOTIF_KEY = 'rotina-bebe:avisados';
-let avisados = new Set(JSON.parse(localStorage.getItem(NOTIF_KEY) || '[]'));
-
-function marcarAviso(chave) {
-  avisados.add(chave);
-  if (avisados.size > 40) avisados = new Set([...avisados].slice(-20));
-  localStorage.setItem(NOTIF_KEY, JSON.stringify([...avisados]));
-}
-
-async function pedirPermissao() {
-  if (!('Notification' in window)) {
-    toast('Este navegador não suporta avisos');
-    return false;
-  }
-  const permissao = await Notification.requestPermission();
-  const ok = permissao === 'granted';
-  state.settings.notify = ok;
-  S.save();
-  toast(ok ? 'Avisos ativados' : 'Avisos bloqueados nas permissões do navegador');
-  return ok;
-}
-
-function avisar(titulo, corpo, tag) {
-  const opcoes = { body: corpo, tag, icon: './assets/icons/icon-192.png', badge: './assets/icons/icon-192.png' };
-  navigator.serviceWorker?.ready
-    .then((reg) => reg.showNotification(titulo, opcoes))
-    .catch(() => { new Notification(titulo, opcoes); });
-  vibrar([80, 60, 80]);
-}
-
-/** Dispara um push imediato pelo ntfy quando o aviso toca (app aberto). */
-function avisarNtfy(texto) {
-  const ntfy = state.settings.ntfy;
-  if (!ntfy.enabled || !ntfy.onReminder || !ntfy.topic) return;
-  // Com a sincronização ligada, quem manda os pushes é o servidor (/api/cron),
-  // em tempo real e mesmo com o app fechado — então aqui não duplicamos.
-  if (SYNC.isEnabled()) return;
-  const nome = state.baby.name?.trim();
-  NTFY.publish(ntfy, {
-    title: `Rotina${nome ? ` · ${nome}` : ''}`,
-    message: texto,
-    tags: NTFY.tagPara(texto),
-    priority: 'high',
-  }).catch((err) => console.warn('ntfy falhou:', err.message));
-}
-
-function checarAvisos() {
-  if (!state.settings.notify || Notification.permission !== 'granted') return;
-  const agora = Date.now();
-
-  const mamada = S.feedTargetAt();
-  if (mamada && agora >= mamada && agora - mamada < 30 * MS_MIN && !state.activeFeed) {
-    const chave = `feed:${mamada}`;
-    if (!avisados.has(chave)) {
-      marcarAviso(chave);
-      const lado = S.nextSide();
-      const corpo = lado ? `Oferecer o lado ${SIDE_LABEL[lado]}.` : 'Toque para registrar.';
-      avisar('Hora da mamada 🍼', corpo, chave);
-      avisarNtfy(`🍼 Hora da mamada. ${corpo}`);
-    }
-  }
-
-  state.meds.filter((m) => m.active !== false).forEach((med) => {
-    const occ = S.dueAlertAt(med); // ocorrência vencendo agora
-    if (!occ || agora - occ > 30 * MS_MIN) return;
-    const chave = `med:${med.id}:${occ}`;
-    if (avisados.has(chave)) return;
-    marcarAviso(chave);
-    const emoji = catInfo(med.category).emoji;
-    const corpo = med.dose || repeatLabel(med);
-    avisar(`${med.name} ${emoji}`, corpo, chave);
-    avisarNtfy(`${emoji} ${med.name}. ${corpo}`);
-  });
-}
-
 /* ================================================================ ciclo */
 
 function render() {
@@ -2269,17 +2186,12 @@ function checarMetaArroto() {
   if (min >= BURP_TARGET_MIN && !burpAvisado) {
     burpAvisado = true;
     vibrar([120, 80, 120]);
-    if (state.settings.notify && Notification.permission === 'granted') {
-      avisar('Arroto: 20 min ✅', 'Meta de arroto atingida — pode encerrar quando quiser.', 'burp-meta');
-    }
-    avisarNtfy('💨 Arroto: 20 min completos.');
-    if (viewAtual !== 'agora') toast('Arroto: 20 min atingidos ✅');
+    toast('Arroto: 20 min atingidos ✅');
   }
 }
 
 function tick() {
   if (viewAtual === 'agora' || viewAtual === 'remedios') render();
-  checarAvisos();
   checarMetaArroto();
 }
 
@@ -2319,6 +2231,7 @@ function ligarEventosSync() {
       toast('Sincronização ligada');
       await SYNC.enable(code);
       renderSyncStatus();
+      renovarPush();
     } else {
       SYNC.disable();
       $('#syncFields').hidden = true;
@@ -2332,7 +2245,7 @@ function ligarEventosSync() {
 
   $('#syncCode').addEventListener('change', async (e) => {
     const code = e.target.value.trim();
-    if (code.length >= 4) { await SYNC.enable(code); renderSyncStatus(); }
+    if (code.length >= 4) { await SYNC.enable(code); renderSyncStatus(); renovarPush(); }
   });
 
   $('#syncNow').addEventListener('click', async () => {
@@ -2343,7 +2256,7 @@ function ligarEventosSync() {
   });
 }
 
-/* ================================================================ ntfy (UI) */
+/* ================================================================ notificações (UI) */
 
 /** "10:00, 14h, 8:5" -> ['08:05','10:00','14:00'] (válidos, únicos, ordenados). */
 function parseHorarios(bruto) {
@@ -2358,55 +2271,76 @@ function parseHorarios(bruto) {
   return [...vistos].sort();
 }
 
-function lerConfigNtfy() {
-  const ntfy = state.settings.ntfy;
-  ntfy.server = $('#ntfyServer').value.trim() || 'https://ntfy.sh';
-  ntfy.topic = $('#ntfyTopic').value.trim();
-  ntfy.onReminder = $('#ntfyOnReminder').checked;
-  state.settings.reminders.diaperTimes = parseHorarios($('#ntfyDiaper').value);
-  S.save();
+let pushLigado = false;
+
+async function renderPush() {
+  const sup = PUSH.suporte();
+  const status = $('#pushStatus');
+  $('#pushIOS').hidden = sup !== 'ios-instalar';
+  $('#pushBotoes').hidden = sup !== 'ok';
+  if (sup === 'ios-instalar') { status.textContent = 'Indisponível fora do app da Tela de Início.'; return; }
+  if (sup === 'sem-suporte') { status.textContent = 'Este navegador não suporta notificações.'; return; }
+  PUSH.prepararChave();
+  pushLigado = await PUSH.ativo();
+  $('#pushToggle').textContent = pushLigado ? 'Desativar neste aparelho' : 'Ativar notificações';
+  $('#pushToggle').className = pushLigado ? 'btn btn-ghost' : 'btn btn-primary';
+  $('#pushTest').hidden = !pushLigado;
+  if (PUSH.permissao() === 'denied') {
+    status.textContent = 'Bloqueadas. Libere nos ajustes do celular (Notificações → Rotina) e volte aqui.';
+  } else if (pushLigado) {
+    status.textContent = SYNC.isEnabled()
+      ? 'Ativas neste aparelho: avisos de mamada, alertas e trocas chegam mesmo com o app fechado.'
+      : 'Ativas, mas a sincronização está desligada: ligue-a para os avisos saírem.';
+  } else {
+    status.textContent = SYNC.isEnabled()
+      ? 'Desligadas neste aparelho.'
+      : 'Ligue a sincronização (acima) e depois ative as notificações.';
+  }
 }
 
-function ligarEventosNtfy() {
-  $('#ntfyEnabled').addEventListener('change', (e) => {
-    state.settings.ntfy.enabled = e.target.checked;
-    $('#ntfyFields').hidden = !e.target.checked;
-    // Na primeira vez, já sugere um tópico aleatório para o usuário.
-    if (e.target.checked && !state.settings.ntfy.topic) {
-      state.settings.ntfy.topic = NTFY.sugerirTopico();
-      $('#ntfyTopic').value = state.settings.ntfy.topic;
-    }
-    S.save();
-  });
-
-  ['ntfyServer', 'ntfyTopic'].forEach((id) => $(`#${id}`).addEventListener('change', lerConfigNtfy));
-  $('#ntfyOnReminder').addEventListener('change', lerConfigNtfy);
-
-  $('#ntfyGen').addEventListener('click', () => {
-    state.settings.ntfy.topic = NTFY.sugerirTopico();
-    $('#ntfyTopic').value = state.settings.ntfy.topic;
-    S.save();
-    toast('Tópico gerado — assine-o no app ntfy');
-  });
-
-  $('#ntfyTest').addEventListener('click', async (e) => {
-    lerConfigNtfy();
-    if (!state.settings.ntfy.topic) { toast('Defina ou gere um tópico'); return; }
+function ligarEventosPush() {
+  $('#pushToggle').addEventListener('click', async (e) => {
     e.target.disabled = true;
-    toast('Enviando teste…');
     try {
-      await NTFY.publish(state.settings.ntfy, {
-        title: 'Rotina do Bebê', message: '✅ Teste do Rotina do Bebê — chegou!', tags: 'tada', priority: 'high',
-      });
-      toast('Teste enviado — veja no app ntfy');
+      if (pushLigado) {
+        await PUSH.desativar();
+        toast('Notificações desligadas neste aparelho');
+      } else {
+        if (!SYNC.isEnabled()) { toast('Ligue a sincronização primeiro'); return; }
+        await PUSH.ativar({ familyCode: SYNC.getCode(), device: S.deviceName() });
+        toast('Notificações ativadas ✅');
+      }
     } catch (err) {
-      alert(`Falha ao enviar: ${err.message}\n\nConfira se o tópico está certo e assinado no app ntfy.`);
+      alert(`Não deu para ativar: ${err.message}`);
     } finally {
       e.target.disabled = false;
+      renderPush();
     }
   });
 
-  $('#ntfyDiaper').addEventListener('change', lerConfigNtfy);
+  $('#pushTest').addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try {
+      await PUSH.testar({ familyCode: SYNC.getCode() });
+      toast('Teste enviado, deve chegar em instantes');
+    } catch (err) {
+      alert(`Falha no teste: ${err.message}`);
+    } finally {
+      e.target.disabled = false;
+      renderPush();
+    }
+  });
+
+  $('#pushDiaper').addEventListener('change', (e) => {
+    state.settings.reminders.diaperTimes = parseHorarios(e.target.value);
+    S.save();
+  });
+}
+
+/** Mantém a inscrição do aparelho apontando para a família atual. */
+function renovarPush() {
+  if (!SYNC.isEnabled()) return;
+  PUSH.renovar({ familyCode: SYNC.getCode(), device: S.deviceName() }).catch(() => {});
 }
 
 
@@ -2457,7 +2391,7 @@ function ligarEventos() {
   $('#btnResumo').addEventListener('click', () => copiar(textoResumo()));
 
   ligarEventosSync();
-  ligarEventosNtfy();
+  ligarEventosPush();
 
   $('#setName').addEventListener('input', (e) => { state.baby.name = e.target.value; S.save(); });
   $('#setBirth').addEventListener('change', (e) => { state.baby.birth = e.target.value; S.save(); });
@@ -2473,16 +2407,6 @@ function ligarEventos() {
     S.save();
     renderModoMamada();
   }));
-  $('#setNotify').addEventListener('change', async (e) => {
-    if (e.target.checked) {
-      const ok = await pedirPermissao();
-      e.target.checked = ok;
-    } else {
-      state.settings.notify = false;
-      S.save();
-    }
-  });
-
   $('#btnExport').addEventListener('click', baixarBackup);
   $('#btnImport').addEventListener('click', () => $('#fileImport').click());
   $('#fileImport').addEventListener('change', async (e) => {
@@ -2518,6 +2442,7 @@ ligarEventos();
 irPara('agora');
 setInterval(tick, 1000);
 SYNC.start();
+renovarPush();
 
 if ('serviceWorker' in navigator) {
   // Quando sai uma versão nova, o HTML vem da rede mas JS/CSS ainda vêm do
