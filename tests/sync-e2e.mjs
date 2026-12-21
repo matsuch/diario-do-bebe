@@ -23,7 +23,12 @@ function fakeDb() {
   return {
     async now() { return clock; },
     async upsertEvents(k, evs) { const m = ev.get(k) || new Map(); ev.set(k, m); clock += 1; for (const e of evs) { const atual = m.get(e.id); m.set(e.id, { ...(atual && eventoVelho(e.data, atual.data) ? atual : e), updatedMs: clock }); } },
-    async getEventsSince(k, s) { const m = ev.get(k) || new Map(); return [...m.values()].filter((e) => e.updatedMs > s).sort((a, b) => a.updatedMs - b.updatedMs); },
+    async getEventsSince(k, s, { after = null, limit = Infinity } = {}) {
+      const m = ev.get(k) || new Map();
+      const depois = (e) => (after ? e.updatedMs > after.u || (e.updatedMs === after.u && e.id > after.id) : e.updatedMs > s);
+      return [...m.values()].filter(depois).sort((a, b) => a.updatedMs - b.updatedMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .slice(0, limit).map((e) => ({ ...e, pos: { u: e.updatedMs, id: e.id } }));
+    },
     async getProfile(k) { return pf.get(k) || null; },
     async upsertProfile(k, d) { clock += 1; pf.set(k, { data: d, updatedMs: clock }); },
     async upsertActive(k, itens) { const m = at.get(k) || new Map(); at.set(k, m); for (const a of itens) { clock += 1; m.set(a.kind, { ...a, updatedMs: clock }); } },
@@ -37,7 +42,7 @@ const servidor = http.createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
     try {
       const b = JSON.parse(body || '{}');
-      const out = await applySync(db, { familyKey: `k:${b.familyCode}`, since: b.since, events: b.events, profile: b.profile, active: b.active });
+      const out = await applySync(db, { familyKey: `k:${b.familyCode}`, since: b.since, after: b.after, events: b.events, profile: b.profile, active: b.active });
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
     } catch (e) { res.writeHead(500).end(JSON.stringify({ error: e.message })); }
     return;

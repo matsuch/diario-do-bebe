@@ -6,11 +6,11 @@
  *   node tests/sync.test.mjs
  */
 import assert from 'node:assert';
-import { applySync, sanitizeEvent, sanitizeActive, eventoVelho } from '../lib/sync-core.mjs';
+import { applySync, sanitizeEvent, sanitizeActive, eventoVelho, PULL_PAGE, MAX_EVENTS_PER_SYNC } from '../lib/sync-core.mjs';
 import {
   mergeIncoming, collectDirty, hashObj, collectActive, ativoPendente,
   intervaloAtual, INTERVALO, atrasoDoPush, ATRASO_PUSH,
-  enable, disable, syncOnce,
+  enable, disable, syncOnce, migrarBk, PULL_VERSION,
 } from '../assets/js/sync.js';
 import { state, startFeed, toggleSleep, applyRemoteActive, activeTimers, setOngoingStart, MS_MIN } from '../assets/js/store.js';
 
@@ -37,9 +37,16 @@ function fakeDb() {
         m.set(e.id, { id: e.id, data: fica.data, deleted: fica.deleted, updatedMs: clock });
       }
     },
-    async getEventsSince(key, since) {
+    // Mesma semântica do SQL: ordem (updated_at, id), `after` = keyset, `limit`.
+    async getEventsSince(key, since, { after = null, limit = Infinity } = {}) {
       const m = eventos.get(key) || new Map();
-      return [...m.values()].filter((e) => e.updatedMs > since).sort((a, b) => a.updatedMs - b.updatedMs);
+      const depois = (e) => (after
+        ? e.updatedMs > after.u || (e.updatedMs === after.u && e.id > after.id)
+        : e.updatedMs > since);
+      return [...m.values()].filter(depois)
+        .sort((a, b) => a.updatedMs - b.updatedMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .slice(0, limit)
+        .map((e) => ({ ...e, pos: { u: e.updatedMs, id: e.id } }));
     },
     async getProfile(key) { return perfis.get(key) || null; },
     async upsertProfile(key, data) { clock += 1; perfis.set(key, { data, updatedMs: clock }); },
@@ -275,7 +282,7 @@ await teste('ciclo real: corrigir o início chega ao servidor e nada é reenviad
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
     enviados.push(body);
-    const out = await applySync(db, { familyKey: FAM, since: body.since, events: body.events, profile: body.profile, active: body.active });
+    const out = await applySync(db, { familyKey: FAM, since: body.since, after: body.after, events: body.events, profile: body.profile, active: body.active });
     return { ok: true, json: async () => out };
   };
 
@@ -323,7 +330,7 @@ await teste('religar o sync adota o perfil da família em vez de sobrescrevê-lo
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
     enviados.push(body);
-    const out = await applySync(db, { familyKey: FAM, since: body.since, events: body.events, profile: body.profile, active: body.active });
+    const out = await applySync(db, { familyKey: FAM, since: body.since, after: body.after, events: body.events, profile: body.profile, active: body.active });
     return { ok: true, json: async () => out };
   };
   const antes = { baby: state.baby, settings: state.settings, meds: state.meds };
@@ -346,7 +353,7 @@ await teste('primeiro celular da família ainda sobe o próprio perfil', async (
   const fetchOriginal = globalThis.fetch;
   globalThis.fetch = async (_url, opts) => {
     const body = JSON.parse(opts.body);
-    const out = await applySync(db, { familyKey: FAM, since: body.since, events: body.events, profile: body.profile, active: body.active });
+    const out = await applySync(db, { familyKey: FAM, since: body.since, after: body.after, events: body.events, profile: body.profile, active: body.active });
     return { ok: true, json: async () => out };
   };
   const antes = { baby: state.baby };
@@ -379,6 +386,85 @@ await teste('o sync acelera enquanto tem cronômetro rodando', () => {
   assert.equal(intervaloAtual(), INTERVALO.andamento, 'mamando: o outro celular precisa ver agora');
   state.activeFeed = null;
   assert.equal(intervaloAtual(), INTERVALO.normal);
+});
+
+/* ------------------------------------------- histórico grande (celular novo) */
+
+/** Grava `n` eventos na família em lotes do tamanho que o app manda. */
+async function encherFamilia(db, n) {
+  const evs = Array.from({ length: n }, (_, i) => ({ id: `h${String(i).padStart(5, '0')}`, type: 'diaper', at: 1000 + i, updatedAt: 1 }));
+  for (let i = 0; i < evs.length; i += MAX_EVENTS_PER_SYNC) {
+    await applySync(db, { familyKey: FAM, since: 0, events: evs.slice(i, i + MAX_EVENTS_PER_SYNC) });
+  }
+  return evs;
+}
+
+await teste('pull paginado: família com mais eventos que uma página entrega todos, inclusive os mais novos', async () => {
+  const db = fakeDb();
+  const total = PULL_PAGE * 3 + 188; // ~ o tamanho real da família hoje
+  await encherFamilia(db, total);
+  const vistos = new Set();
+  let after = null; let paginas = 0; let r;
+  do {
+    r = await applySync(db, { familyKey: FAM, since: 0, after });
+    r.events.forEach((e) => vistos.add(e.id));
+    after = r.after; paginas += 1;
+    assert.ok(paginas < 20, 'paginação não terminou');
+  } while (r.more);
+  assert.equal(vistos.size, total, 'todo o histórico precisa chegar');
+  assert.ok(vistos.has(`h${String(total - 1).padStart(5, '0')}`), 'o registro mais novo precisa chegar');
+  assert.equal(paginas, 4);
+  assert.equal(r.after, null);
+});
+
+await teste('pull paginado não pula eventos que dividem o mesmo horário (um lote inteiro)', async () => {
+  const db = fakeDb();
+  const evs = Array.from({ length: PULL_PAGE + 5 }, (_, i) => ({ id: `s${i}`, type: 'diaper', at: i }));
+  // Força tudo no mesmo updated_at: um único upsert.
+  await db.upsertEvents(FAM, evs.map((e) => sanitizeEvent(e)));
+  const p1 = await applySync(db, { familyKey: FAM, since: 0 });
+  assert.equal(p1.more, true);
+  assert.equal(p1.events.length, PULL_PAGE);
+  const p2 = await applySync(db, { familyKey: FAM, since: 0, after: p1.after });
+  assert.equal(p2.more, false);
+  assert.equal(new Set([...p1.events, ...p2.events].map((e) => e.id)).size, PULL_PAGE + 5);
+});
+
+await teste('celular novo (app instalado, armazenamento vazio) recebe o histórico inteiro', async () => {
+  const db = fakeDb();
+  const total = PULL_PAGE * 2 + 50;
+  await encherFamilia(db, total);
+  const fetchOriginal = globalThis.fetch;
+  let chamadas = 0;
+  globalThis.fetch = async (_url, opts) => {
+    chamadas += 1;
+    const body = JSON.parse(opts.body);
+    const out = await applySync(db, { familyKey: FAM, since: body.since, after: body.after, events: body.events, profile: body.profile, active: body.active });
+    return { ok: true, json: async () => out };
+  };
+  try {
+    state.events = [];
+    state.activeFeed = null; state.activeSleep = null; state.activeBurp = null;
+    await enable('codigo-de-teste');
+    // As páginas seguintes vêm sozinhas, logo em seguida.
+    for (let i = 0; i < 50 && state.events.length < total; i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(state.events.length, total, 'o histórico todo precisa chegar sem o usuário fazer nada');
+    assert.ok(chamadas >= 3, 'deveria ter pedido as páginas');
+  } finally {
+    disable();
+    globalThis.fetch = fetchOriginal;
+    state.events = [];
+  }
+});
+
+await teste('quem sincronizou com a versão antiga refaz o pull completo uma vez', () => {
+  const antigo = migrarBk({ enabled: true, familyCode: 'abcd', since: 123456, profileHash: 'x', activeHash: { sleep: '1' } });
+  assert.equal(antigo.since, 0, 'cursor antigo pode ter pulado o histórico');
+  assert.equal(antigo.v, PULL_VERSION);
+  assert.equal(antigo.familyCode, 'abcd');
+  assert.deepEqual(antigo.activeHash, { sleep: '1' });
+  const novo = migrarBk({ enabled: true, familyCode: 'abcd', since: 999, v: PULL_VERSION });
+  assert.equal(novo.since, 999, 'quem já está na versão nova não refaz');
 });
 
 await teste('hashObj muda quando o objeto muda', () => {
