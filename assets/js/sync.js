@@ -40,10 +40,18 @@ export const ATRASO_PUSH = {
   normal: 1500,      // digitação nos ajustes: espera a pessoa terminar
 };
 
-let bk = carregarBk();       // { enabled, familyCode, since, profileHash, activeHash }
+/**
+ * Versão do pull. Até a v1 o servidor devolvia no máximo 3000 eventos (os mais
+ * velhos) e o cursor pulava para "agora": um celular novo ficava sem os
+ * registros mais recentes. Quem vem de antes refaz o pull completo uma vez.
+ */
+export const PULL_VERSION = 2;
+
+let bk = carregarBk();       // { enabled, familyCode, since, after, v, profileHash, activeHash }
 let sincronizando = false;
 let pedidoDuranteVoo = false; // mexeram no app enquanto a requisição corria
 let aplicando = false;       // evita que o save() do próprio sync agende outro sync
+let continuarPull = false;   // o servidor avisou que há mais páginas de eventos
 let ultimoStatus = { estado: 'off', em: 0, pendentes: 0, erro: '' };
 const ouvintes = new Set();
 const ouvintesRemoto = new Set();
@@ -57,12 +65,22 @@ function emitirRemoto(mudancas) {
   if (mudancas.length) ouvintesRemoto.forEach((fn) => fn(mudancas));
 }
 
+export function migrarBk(salvo) {
+  const base = { enabled: false, familyCode: '', since: 0, after: null, v: PULL_VERSION, profileHash: '', activeHash: {} };
+  const out = { ...base, ...(salvo || {}) };
+  if ((Number(salvo?.v) || 1) < PULL_VERSION) {
+    out.since = 0;
+    out.after = null;
+    out.v = PULL_VERSION;
+  }
+  return out;
+}
+
 function carregarBk() {
-  const base = { enabled: false, familyCode: '', since: 0, profileHash: '', activeHash: {} };
   try {
-    return { ...base, ...JSON.parse(localStorage.getItem(BK_KEY) || '{}') };
+    return migrarBk(JSON.parse(localStorage.getItem(BK_KEY) || '{}'));
   } catch {
-    return base;
+    return migrarBk({});
   }
 }
 function salvarBk() {
@@ -173,6 +191,7 @@ export function enable(codigo) {
   bk.enabled = true;
   bk.familyCode = String(codigo || '').trim();
   bk.since = 0;
+  bk.after = null;
   bk.profileHash = hashObj(profileData());
   bk.activeHash = {}; // desconhecido: empurra só o que estiver rodando aqui
   state.events.forEach((e) => { e._dirty = true; });
@@ -200,6 +219,7 @@ export async function syncOnce() {
   setStatus('sync');
   const codigoNoInicio = bk.familyCode; // se mudar no meio do voo, descartamos a resposta
   const cursorNoInicio = bk.since;
+  const afterNoInicio = JSON.stringify(bk.after ?? null);
   const dirty = collectDirty();
   const perfilHashEnviado = hashObj(profileData());
   const perfilMudou = perfilHashEnviado !== bk.profileHash;
@@ -208,6 +228,7 @@ export async function syncOnce() {
   const payload = {
     familyCode: bk.familyCode,
     since: bk.since,
+    after: bk.after ?? null,
     events: dirty,
     profile: perfilMudou ? { data: profileData() } : null,
     active: Object.keys(ativosEnviados).length ? ativosEnviados : null,
@@ -225,7 +246,8 @@ export async function syncOnce() {
 
     // O código de família (ou o cursor) mudou enquanto esta requisição corria
     // (ex.: usuário trocou o código). Descarta a resposta; outro sync assume.
-    if (bk.familyCode !== codigoNoInicio || bk.since !== cursorNoInicio) {
+    if (bk.familyCode !== codigoNoInicio || bk.since !== cursorNoInicio
+        || JSON.stringify(bk.after ?? null) !== afterNoInicio) {
       setStatus('sync');
       triggerSoon(200);
       return;
@@ -270,7 +292,15 @@ export async function syncOnce() {
       if (mudou) mudancasRemotas.push({ kind: inc.kind, data: inc.data ?? null, by: inc.data?.by || '' });
     }
 
-    bk.since = Number(data.now) || bk.since;
+    if (data.more && data.after) {
+      // Ainda há eventos no servidor: guarda onde parou e pede a próxima página
+      // já, sem avançar o cursor (senão o resto do histórico se perderia).
+      bk.after = data.after;
+      continuarPull = true;
+    } else {
+      bk.since = Number(data.now) || bk.since;
+      bk.after = null;
+    }
     salvarBk();
     aplicando = true;
     save();            // persiste + re-renderiza, sem reagendar outro sync
@@ -282,7 +312,8 @@ export async function syncOnce() {
   } finally {
     sincronizando = false;
     agendarProximo(); // a cadência muda conforme o que está rodando agora
-    if (pedidoDuranteVoo) { pedidoDuranteVoo = false; triggerSoon(); }
+    if (continuarPull) { continuarPull = false; pedidoDuranteVoo = false; setTimeout(syncOnce, 0); }
+    else if (pedidoDuranteVoo) { pedidoDuranteVoo = false; triggerSoon(); }
   }
 }
 

@@ -63,14 +63,28 @@ const db = {
     const r = await sql`select extract(epoch from now()) * 1000 as now`;
     return Number(r[0].now);
   },
-  async getEventsSince(key, sinceMs) {
-    const r = await sql`
-      select id, data, deleted, extract(epoch from updated_at) * 1000 as u
-      from events
-      where family_key = ${key} and updated_at > to_timestamp(${sinceMs} / 1000.0)
-      order by updated_at asc
-      limit 3000`;
-    return r.map((row) => ({ id: row.id, data: row.data, deleted: row.deleted, updatedMs: Number(row.u) }));
+  // Paginado por (updated_at, id): um lote inteiro gravado de uma vez tem o
+  // MESMO updated_at, então paginar só pelo horário pularia parte dele.
+  // O `pos` leva o updated_at em texto (microssegundos exatos), não em float.
+  async getEventsSince(key, sinceMs, { after = null, limit = 1001 } = {}) {
+    const lim = Math.max(1, Math.min(Number(limit) || 1001, 5001));
+    const temAfter = after && typeof after.ts === 'string' && typeof after.id === 'string';
+    const r = temAfter
+      ? await sql`
+        select id, data, deleted, extract(epoch from updated_at) * 1000 as u, updated_at::text as ts
+        from events
+        where family_key = ${key} and (updated_at, id) > (${after.ts}::timestamptz, ${after.id})
+        order by updated_at asc, id asc
+        limit ${lim}`
+      : await sql`
+        select id, data, deleted, extract(epoch from updated_at) * 1000 as u, updated_at::text as ts
+        from events
+        where family_key = ${key} and updated_at > to_timestamp(${sinceMs} / 1000.0)
+        order by updated_at asc, id asc
+        limit ${lim}`;
+    return r.map((row) => ({
+      id: row.id, data: row.data, deleted: row.deleted, updatedMs: Number(row.u), pos: { ts: row.ts, id: row.id },
+    }));
   },
   // Uma consulta só para o lote inteiro: gravar um por um estourava os 10 s da
   // Vercel quando um celular religava o sync e reenviava tudo (erro 504).
@@ -150,6 +164,7 @@ export default async function handler(req, res) {
     const resultado = await applySync(db, {
       familyKey: familyKey(code),
       since: body.since,
+      after: body.after,
       events: body.events,
       profile: body.profile,
       active: body.active,
