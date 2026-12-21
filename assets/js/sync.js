@@ -16,6 +16,9 @@
  */
 import { state, save, ACTIVE_KINDS, activeTimer, activeTimers, applyRemoteActive } from './store.js';
 
+// Mesma chave que push.js grava (lida direto para o sync não depender do módulo de push).
+const endpointPush = () => { try { return localStorage.getItem('rotina-bebe:push-endpoint'); } catch { return null; } };
+
 const BK_KEY = 'rotina-bebe:sync';
 const ENDPOINT = './api/sync';
 
@@ -232,6 +235,8 @@ export async function syncOnce() {
     events: dirty,
     profile: perfilMudou ? { data: profileData() } : null,
     active: Object.keys(ativosEnviados).length ? ativosEnviados : null,
+    // Quem começou a mamada/soneca não recebe o próprio aviso de "começou".
+    pushEndpoint: Object.keys(ativosEnviados).length ? endpointPush() : null,
   };
   const idsEnviados = new Map(dirty.map((e) => [e.id, e.updatedAt]));
 

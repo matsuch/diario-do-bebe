@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert';
 import {
-  nextFeedAt, feedTargetAt, recentFeedIntervalMin, dueAlertAt, dueReminders, localTimeToday, normalizeMed, MS_MIN, MS_HOUR,
+  nextFeedAt, feedTargetAt, recentFeedIntervalMin, dueReminders, idadeDias, napTarget, MS_MIN, MS_HOUR,
 } from '../lib/agenda-core.mjs';
 
 let falhas = 0;
@@ -16,7 +16,7 @@ function teste(nome, fn) {
 const perfilBase = () => ({
   baby: { name: 'Teresa' },
   settings: { feedIntervalMin: 180 },
-  // Recorrente a cada 8h ancorado em 02:00; às 10:00 vence uma ocorrência.
+  // Alertas cadastrados não viram mais push: só ficam para garantir que não vazam.
   meds: [{ id: 'med-x', name: 'Paracetamol', category: 'remedio', startAt: 2 * MS_HOUR, repeat: { every: 8, unit: 'hour' }, active: true }],
 });
 
@@ -24,24 +24,6 @@ teste('nextFeedAt = fim da última mamada + intervalo', () => {
   const now = 10 * MS_HOUR;
   const evs = [{ type: 'feed', at: now - 200 * MS_MIN, endAt: now - 180 * MS_MIN }];
   assert.equal(nextFeedAt(perfilBase(), evs), now); // -180min + 180min = now
-});
-
-teste('dueAlertAt: recorrente devolve a ocorrência vencendo agora', () => {
-  const med = { startAt: 2 * MS_HOUR, repeat: { every: 8, unit: 'hour' }, active: true };
-  assert.equal(dueAlertAt(med, 10 * MS_HOUR), 10 * MS_HOUR, 'ocorrência 02:00+8h = 10:00');
-  assert.equal(dueAlertAt(med, 12 * MS_HOUR), 10 * MS_HOUR, 'ainda é a de 10:00 até chegar 18:00');
-  assert.equal(dueAlertAt(med, 1 * MS_HOUR), null, 'antes da 1ª ocorrência não vence nada');
-});
-
-teste('dueAlertAt: data marcada (sem repetição) só vence depois da hora', () => {
-  const med = { startAt: 10 * MS_HOUR, repeat: null, active: true };
-  assert.equal(dueAlertAt(med, 9 * MS_HOUR), null, 'antes da hora, nada');
-  assert.equal(dueAlertAt(med, 10 * MS_HOUR), 10 * MS_HOUR, 'na hora, vence');
-});
-
-teste('localTimeToday: 14:00 no fuso -180 (Brasil) = 17:00 UTC', () => {
-  const now = Date.UTC(2026, 0, 15, 17, 0, 0); // 14:00 BRT
-  assert.equal(localTimeToday(now, -180, '14:00'), now);
 });
 
 teste('dueReminders: mamada vencida entra', () => {
@@ -67,74 +49,72 @@ teste('dueReminders: antecipar a mamada 30 min CANCELA o aviso do horário antig
   assert.ok(!depois.some((x) => x.kind === 'feed'), 'não pode mais avisar mamada: já mamou');
 });
 
-teste('dueReminders: remédio vencido entra com a mensagem certa', () => {
-  const now = 10 * MS_HOUR;
+teste('dueReminders: alertas cadastrados e horários de troca não viram mais aviso', () => {
+  const now = Date.UTC(2026, 0, 15, 17, 0, 0); // 14:00 BRT (antigo horário de troca)
+  const perfil = perfilBase();
+  perfil.settings.reminders = { diaperTimes: ['14:00'], tzOffsetMin: -180 };
   const evs = [{ type: 'med', medId: 'med-x', at: now - 8 * MS_HOUR }];
-  const r = dueReminders(perfilBase(), evs, { now });
-  const med = r.find((x) => x.kind === 'med');
-  assert.ok(med, 'deveria ter lembrete de remédio');
-  assert.match(med.message, /Paracetamol/);
+  assert.equal(dueReminders(perfil, evs, { now }).length, 0);
 });
 
-teste('dueReminders: troca em horário fixo entra no horário certo', () => {
-  const now = Date.UTC(2026, 0, 15, 17, 0, 0); // 14:00 BRT — está na lista padrão
-  const r = dueReminders(perfilBase(), [], { now });
-  const troca = r.find((x) => x.kind === 'diaper');
-  assert.ok(troca, 'deveria lembrar da troca às 14:00');
-  assert.match(troca.key, /^diaper:2026-01-15:14:00$/);
+teste('dueReminders: mamada avisa 10 min antes, uma chave por mamada', () => {
+  const now = 10 * MS_HOUR;
+  const ult = { id: 'f1', type: 'feed', at: now - 190 * MS_MIN, endAt: now - 170 * MS_MIN }; // fixo: alvo = now+10
+  const p = perfilBase(); p.settings.feedMode = 'intervalo';
+  const r = dueReminders(p, [ult], { now });
+  const f = r.find((x) => x.kind === 'feed');
+  assert.ok(f, 'deveria avisar 10 min antes');
+  assert.equal(f.pref, 'previsao');
+  assert.equal(f.key, 'feed:f1');
+  assert.match(f.message, /em ~10 min/);
+  assert.ok(!dueReminders(p, [ult], { now: now - 2 * MS_MIN }).some((x) => x.kind === 'feed'), '12 min antes ainda não');
+  // Um pouco depois, a chave é a mesma (o servidor não manda de novo).
+  assert.equal(dueReminders(p, [ult], { now: now + 5 * MS_MIN }).find((x) => x.kind === 'feed').key, 'feed:f1');
 });
 
-teste('dueReminders: nada vencido = lista vazia (fora de horário)', () => {
-  const now = Date.UTC(2026, 0, 15, 15, 30, 0); // 12:30 BRT, sem troca fixa, sem mamada
-  const perfil = { ...perfilBase(), meds: [] }; // sem alertas para isolar o caso
-  const r = dueReminders(perfil, [], { now });
-  assert.equal(r.length, 0);
+teste('dueReminders: mamando agora não avisa mamada', () => {
+  const now = 10 * MS_HOUR;
+  const evs = [{ type: 'feed', at: now - 200 * MS_MIN, endAt: now - 180 * MS_MIN }];
+  const r = dueReminders(perfilBase(), evs, { now, active: { feed: { startAt: now - 60000 } } });
+  assert.ok(!r.some((x) => x.kind === 'feed'));
+});
+
+teste('napTarget/dueReminders: soneca avisa 10 min antes do início da janela', () => {
+  const now = Date.UTC(2026, 0, 15, 15, 0, 0);
+  const p = { ...perfilBase(), baby: { name: 'T', birth: '2026-01-05' } }; // 10 dias: janela 40–60 min
+  const wakeAt = now - 60 * MS_MIN;
+  const evs = [{ id: 's1', type: 'sleep', at: wakeAt - 90 * MS_MIN, endAt: wakeAt }];
+  const alvo = napTarget(p, evs, { now }).at;
+  assert.ok(alvo > wakeAt && alvo < wakeAt + 60 * MS_MIN, 'início da janela entre 0 e 60 min após acordar');
+  const r = dueReminders(p, evs, { now: alvo - 5 * MS_MIN });
+  const n = r.find((x) => x.kind === 'nap');
+  assert.ok(n, 'deveria avisar a soneca');
+  assert.equal(n.key, `nap:${wakeAt}`);
+  assert.ok(!dueReminders(p, evs, { now: alvo - 5 * MS_MIN, active: { sleep: { startAt: now } } }).some((x) => x.kind === 'nap'),
+    'dormindo não avisa soneca');
+});
+
+teste('dueReminders: salto avisa no começo da janela, de dia', () => {
+  // salto-1 começa com 28 dias. Nascido 2026-01-01 -> 28 dias em 2026-01-29.
+  const p = { ...perfilBase(), baby: { name: 'T', birth: '2026-01-01' } };
+  const manha = Date.UTC(2026, 0, 29, 13, 0, 0); // 10:00 BRT
+  assert.equal(idadeDias('2026-01-01', manha, -180), 28);
+  const s = dueReminders(p, [], { now: manha }).find((x) => x.kind === 'salto');
+  assert.ok(s, 'deveria avisar o salto');
+  assert.equal(s.key, 'salto:salto-1');
+  assert.equal(s.pref, 'salto');
+  const madrugada = Date.UTC(2026, 0, 29, 6, 0, 0); // 03:00 BRT
+  assert.ok(!dueReminders(p, [], { now: madrugada }).some((x) => x.kind === 'salto'), 'de madrugada não');
+  const meio = Date.UTC(2026, 1, 8, 13, 0, 0); // 38 dias, meio da janela
+  assert.ok(!dueReminders(p, [], { now: meio }).some((x) => x.kind === 'salto'), 'só no começo da janela');
 });
 
 teste('dueReminders: janela maxLate ignora avisos muito antigos', () => {
   const now = 10 * MS_HOUR;
-  // Mamada venceu 2h atrás (> maxLate padrão de 90 min): não deve disparar.
+  // Mamada venceu 2h atrás (> maxLate padrão de 45 min): não deve disparar.
   const evs = [{ type: 'feed', at: now - 6 * MS_HOUR, endAt: now - 5 * MS_HOUR }];
   const r = dueReminders(perfilBase(), evs, { now });
   assert.ok(!r.some((x) => x.kind === 'feed'), 'aviso velho demais não deve entrar');
-});
-
-teste('normalizeMed: converte formato legado (intervalHours) para repeat + startAt', () => {
-  const legado = { id: 'med-x', name: 'Cefalexina', active: true, intervalHours: 6 };
-  const eventos = [{ type: 'med', medId: 'med-x', at: 5 * MS_HOUR, deleted: false }];
-  normalizeMed(legado, eventos);
-  assert.deepStrictEqual(legado.repeat, { every: 6, unit: 'hour' });
-  assert.equal(legado.startAt, 5 * MS_HOUR, 'startAt deve ser ancorado na última dose');
-  assert.equal(legado.category, 'remedio', 'category padrão é remedio');
-});
-
-teste('normalizeMed: sem eventos, startAt fica null (não inventa horário)', () => {
-  const legado = { id: 'med-y', name: 'Profenid', active: true, intervalHours: 12 };
-  normalizeMed(legado, []);
-  assert.deepStrictEqual(legado.repeat, { every: 12, unit: 'hour' });
-  assert.equal(legado.startAt, null);
-});
-
-teste('dueReminders: med no formato legado (intervalHours) dispara corretamente', () => {
-  const now = 11 * MS_HOUR;
-  const perfil = {
-    baby: { name: 'Teresa' },
-    settings: { feedIntervalMin: 180 },
-    meds: [{ id: 'med-cefa', name: 'Cefalexina', active: true, intervalHours: 6 }],
-  };
-  const evs = [{ type: 'med', medId: 'med-cefa', at: 5 * MS_HOUR, deleted: false }];
-  const r = dueReminders(perfil, evs, { now });
-  const med = r.find((x) => x.kind === 'med');
-  assert.ok(med, 'deveria disparar o remédio no formato legado');
-  assert.match(med.message, /Cefalexina/);
-});
-
-teste('dueReminders: sem diaperTimes não lembra de troca', () => {
-  const now = Date.UTC(2026, 0, 15, 17, 0, 0);
-  const perfil = perfilBase();
-  perfil.settings.reminders = { diaperTimes: [], tzOffsetMin: -180 };
-  const r = dueReminders(perfil, [], { now });
-  assert.ok(!r.some((x) => x.kind === 'diaper'));
 });
 
 // Mamadas a cada 150 min (início→início) ao longo do último dia.

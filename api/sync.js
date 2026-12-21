@@ -10,7 +10,9 @@
  */
 import { neon } from '@neondatabase/serverless';
 import { familyKey } from '../lib/family-key.mjs';
-import { applySync } from '../lib/sync-core.mjs';
+import { applySync, sanitizeActive } from '../lib/sync-core.mjs';
+import { iniciosNovos, INICIO_KINDS } from '../lib/inicio.mjs';
+import { ensurePushSchema, sendToFamily } from '../lib/web-push.mjs';
 
 // Inicialização preguiçosa: não quebra no cold start se DATABASE_URL faltar.
 let _sql = null;
@@ -135,6 +137,42 @@ const db = {
   },
 };
 
+let pushPronto = null;
+function ensurePush() {
+  if (!pushPronto) pushPronto = ensurePushSchema(sql).catch((err) => { pushPronto = null; throw err; });
+  return pushPronto;
+}
+
+/** Cronômetros de mamada/soneca como estão no banco, antes do sync gravar os novos. */
+async function ativosAntes(key, recebidos) {
+  if (!recebidos.some((r) => r.data && INICIO_KINDS.includes(r.kind))) return null;
+  const r = await sql`select kind, data from active_timers where family_key = ${key}`;
+  return Object.fromEntries(r.map((row) => [row.kind, row.data]));
+}
+
+/**
+ * Avisa os OUTROS aparelhos (não o `exceto`, que é quem mandou) que alguém
+ * começou uma mamada/soneca. Nunca derruba o sync: erro aqui só vai pro log.
+ */
+async function avisarInicios(key, anteriores, recebidos, exceto) {
+  const now = Date.now();
+  const fam = await sql`select profile from families where family_key = ${key}`;
+  const perfil = fam[0]?.profile || null;
+  const tz = perfil?.settings?.reminders?.tzOffsetMin ?? -180;
+  const novos = iniciosNovos(anteriores || {}, recebidos, { now, tzOffsetMin: tz });
+  if (!novos.length) return;
+  await ensurePush();
+  const nome = String(perfil?.baby?.name || '').trim();
+  const title = nome ? `Rotina · ${nome}` : 'Rotina';
+  for (const n of novos) {
+    const marcou = await sql`
+      insert into sent_pushes (family_key, key) values (${key}, ${n.key})
+      on conflict (family_key, key) do nothing returning key`;
+    if (!marcou.length) continue; // outro sync já avisou este início
+    await sendToFamily(sql, key, { title, body: n.message, tag: `inicio:${n.kind}` }, { pref: 'inicio', exceto });
+  }
+}
+
 async function lerCorpo(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   let dados = '';
@@ -157,14 +195,22 @@ export default async function handler(req, res) {
     if (code.length < 4) return res.status(400).json({ error: 'código de família inválido (mín. 4 caracteres)' });
 
     await ensureSchema();
+    const key = familyKey(code);
+    const recebidos = sanitizeActive(body.active);
+    const anteriores = await ativosAntes(key, recebidos).catch(() => null);
     const resultado = await applySync(db, {
-      familyKey: familyKey(code),
+      familyKey: key,
       since: body.since,
       after: body.after,
       events: body.events,
       profile: body.profile,
       active: body.active,
     });
+    if (anteriores) {
+      const exceto = typeof body.pushEndpoint === 'string' ? body.pushEndpoint : null;
+      await avisarInicios(key, anteriores, recebidos, exceto)
+        .catch((err) => console.error('aviso de início falhou:', err));
+    }
     return res.status(200).json(resultado);
   } catch (err) {
     console.error('sync falhou:', err);

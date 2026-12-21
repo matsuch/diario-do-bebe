@@ -32,9 +32,10 @@ create table if not exists active_timers (
 
 create index if not exists active_family_updated on active_timers (family_key, updated_at);
 
--- Dedup dos avisos automáticos: garante que cada lembrete (mamada/remédio/troca)
+-- Dedup dos avisos automáticos: garante que cada aviso (mamada/soneca/salto/início)
 -- seja enviado uma vez só, mesmo com o /api/cron rodando a cada poucos minutos.
--- Criada pela função /api/cron. `key` identifica o lembrete (ex.: feed:<epoch>).
+-- Criada pela função /api/cron. `key` identifica o aviso (feed:<id da última mamada>,
+-- nap:<acordar>, salto:<id>, inicio:<tipo>:<início>).
 create table if not exists sent_pushes (
   family_key text not null,
   key        text not null,
@@ -49,6 +50,7 @@ create table if not exists push_subscriptions (
   family_key text not null,
   sub        jsonb not null,               -- { endpoint, keys: { p256dh, auth } }
   device     text,
+  prefs      jsonb,                        -- { previsao, inicio, salto } (checkboxes em Alertas; ausente = quer)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

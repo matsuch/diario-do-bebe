@@ -16,7 +16,7 @@ const perfil = () => ({
   baby: { name: 'Teresa' },
   settings: {
     feedIntervalMin: 180,
-    reminders: { diaperTimes: [], tzOffsetMin: -180 }, // sem troca fixa p/ focar na mamada
+    reminders: { tzOffsetMin: -180 },
   },
   meds: [],
 });
@@ -115,21 +115,16 @@ await teste('conta as falhas de envio na resposta (não fica igual a "nada a env
   assert.match(r.ultimoErro, /400/);
 });
 
-await teste('alertas sem id não colidem no dedup', async () => {
+await teste('alertas cadastrados não viram mais push; mamada vai com pref "previsao"', async () => {
   const now = 10 * MS_HOUR;
   const p = perfil();
-  // Formato que o app gravava antes da correção do saveMed: sem `id`.
-  p.meds = [
-    { name: 'ADZ Vitamina', active: true, category: 'remedio', repeat: { every: 6, unit: 'hour' }, startAt: now },
-    { name: 'Cefalexina', active: true, category: 'remedio', repeat: { every: 6, unit: 'hour' }, startAt: now },
-  ];
-  const db = fakeDb({ now, families: [{ key: FAM, profile: p }], events: {} });
-  const cap = capturador();
-  const r = await runCron(db, cap);
-  assert.equal(r.enviados, 2, 'os dois alertas precisam sair, não só um');
-  const nomes = cap.enviados.map((e) => e.opts.body).sort();
-  assert.match(nomes[0], /ADZ Vitamina/);
-  assert.match(nomes[1], /Cefalexina/);
+  p.meds = [{ id: 'm1', name: 'Cefalexina', active: true, category: 'remedio', repeat: { every: 6, unit: 'hour' }, startAt: now }];
+  const enviados = [];
+  const db = fakeDb({ now, families: [{ key: FAM, profile: p }], events: feedVencida(now) });
+  const r = await runCron(db, { publish: async (fam, payload, opts) => { enviados.push({ payload, opts }); } });
+  assert.equal(r.enviados, 1, 'só a mamada');
+  assert.doesNotMatch(enviados[0].payload.body, /Cefalexina/);
+  assert.equal(enviados[0].opts.pref, 'previsao', 'cada aparelho filtra pelo checkbox');
 });
 
 await teste('falha no envio desmarca o dedup (reenvia no próximo tick)', async () => {

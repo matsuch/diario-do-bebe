@@ -26,15 +26,7 @@ const sql = (strings, ...values) => getSql()(strings, ...values);
 let schemaPronto = null;
 function ensureSchema() {
   if (!schemaPronto) {
-    schemaPronto = (async () => {
-      await sql`create table if not exists sent_pushes (
-        family_key text not null,
-        key text not null,
-        sent_at timestamptz not null default now(),
-        primary key (family_key, key)
-      )`;
-      await ensurePushSchema(sql);
-    })().catch((err) => { schemaPronto = null; throw err; });
+    schemaPronto = ensurePushSchema(sql).catch((err) => { schemaPronto = null; throw err; });
   }
   return schemaPronto;
 }
@@ -56,9 +48,10 @@ const db = {
       select data from events
       where family_key = ${key} and deleted = false
         and (data->>'at')::double precision > ${sinceMs}
-      order by (data->>'at')::double precision asc
-      limit 2000`;
-    return r.map((row) => row.data);
+      order by (data->>'at')::double precision desc
+      limit 5000`;
+    // Os mais recentes primeiro no limite (para nunca cortar a última mamada), depois em ordem.
+    return r.map((row) => row.data).reverse();
   },
   async getActive(key) {
     const r = await sql`select kind, data from active_timers where family_key = ${key}`;
@@ -102,7 +95,7 @@ export default async function handler(req, res) {
 
   try {
     await ensureSchema();
-    const resumo = await runCron(db, { publish: (key, payload) => sendToFamily(sql, key, payload), log: (m) => console.log('[cron]', m) });
+    const resumo = await runCron(db, { publish: (key, payload, opts) => sendToFamily(sql, key, payload, opts), log: (m) => console.log('[cron]', m) });
     return res.status(200).json({ ok: true, ...resumo });
   } catch (err) {
     console.error('cron falhou:', err);

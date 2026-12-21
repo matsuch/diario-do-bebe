@@ -11,6 +11,34 @@
  */
 const ENDPOINT = './api/push';
 const KEY_CACHE = 'rotina-bebe:vapid';
+const KEY_PREFS = 'rotina-bebe:push-prefs';
+const KEY_ENDPOINT = 'rotina-bebe:push-endpoint';
+
+/**
+ * Os três tipos de aviso; cada aparelho marca os que quer em Alertas.
+ * A escolha fica neste aparelho e vai junto da inscrição para o servidor.
+ */
+export const TIPOS = [
+  { id: 'previsao', rotulo: 'Mamada e soneca chegando', detalhe: '10 min antes da próxima mamada ou soneca prevista' },
+  { id: 'inicio', rotulo: 'Início em outro celular', detalhe: 'quando alguém começa uma mamada ou soneca em outro aparelho' },
+  { id: 'salto', rotulo: 'Saltos de desenvolvimento', detalhe: 'quando começa um período de salto' },
+];
+
+export function prefs() {
+  let salvas = {};
+  try { salvas = JSON.parse(localStorage.getItem(KEY_PREFS) || '{}') || {}; } catch { /* ignora */ }
+  return Object.fromEntries(TIPOS.map((t) => [t.id, salvas[t.id] !== false]));
+}
+
+/** Endpoint da inscrição deste aparelho (o sync manda, para o aviso de início pular quem começou). */
+export function endpointLocal() {
+  return localStorage.getItem(KEY_ENDPOINT) || null;
+}
+
+function lembrarEndpoint(sub) {
+  if (sub?.endpoint) localStorage.setItem(KEY_ENDPOINT, sub.endpoint);
+  else localStorage.removeItem(KEY_ENDPOINT);
+}
 
 export function isIOS() {
   const ua = navigator.userAgent || '';
@@ -95,18 +123,29 @@ export async function ativar({ familyCode, device }) {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ParaBytes(chave) });
     }
   }
-  return post({ action: 'subscribe', familyCode, device, subscription: sub.toJSON() });
+  lembrarEndpoint(sub);
+  return post({ action: 'subscribe', familyCode, device, prefs: prefs(), subscription: sub.toJSON() });
 }
 
 /** Reafirma a inscrição no servidor (ao abrir o app ou trocar o código da família). */
 export async function renovar({ familyCode, device }) {
   if (!familyCode || permissao() !== 'granted') return;
   const sub = await inscricaoAtual();
-  if (sub) await post({ action: 'subscribe', familyCode, device, subscription: sub.toJSON() });
+  lembrarEndpoint(sub);
+  if (sub) await post({ action: 'subscribe', familyCode, device, prefs: prefs(), subscription: sub.toJSON() });
+}
+
+/** Grava a escolha de um tipo de aviso e manda ao servidor (se o aparelho estiver inscrito). */
+export async function definirPref(id, valor, { familyCode, device }) {
+  const atual = prefs();
+  atual[id] = !!valor;
+  localStorage.setItem(KEY_PREFS, JSON.stringify(atual));
+  await renovar({ familyCode, device });
 }
 
 export async function desativar() {
   const sub = await inscricaoAtual();
+  lembrarEndpoint(null);
   if (!sub) return;
   await post({ action: 'unsubscribe', endpoint: sub.endpoint }).catch(() => {});
   await sub.unsubscribe();

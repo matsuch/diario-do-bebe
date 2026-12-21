@@ -353,17 +353,19 @@ try {
   // notificações: o ntfy e os avisos locais saíram; fica só o Web Push
   checar(await page.locator('#ntfyEnabled').count() === 0, 'ntfy deveria ter saído dos Ajustes');
   checar(await page.locator('#setNotify').count() === 0, 'aviso local deveria ter saído dos Ajustes');
-  checar(await page.locator('#pushToggle').isVisible(), 'botão de ativar notificações não apareceu');
-  checar(!(await page.textContent('#pushStatus')).includes('—'), 'status das notificações não foi preenchido');
-  // horários fixos de troca: são lidos e normalizados no perfil (que sincroniza
-  // pro servidor, onde o /api/cron os usa para lembrar de anotar as trocas).
-  await page.fill('#pushDiaper', '8h, 14:00, 22:30');
-  await page.dispatchEvent('#pushDiaper', 'change');
-  const trocas = await page.evaluate(
-    () => JSON.parse(localStorage.getItem('rotina-bebe:v1')).settings.reminders.diaperTimes,
-  );
-  checar(Array.isArray(trocas) && trocas.join(',') === '08:00,14:00,22:30',
-    `horários de troca não foram normalizados: ${trocas}`);
+  checar(await page.locator('#pushDiaper').count() === 0, 'horários de troca deveriam ter saído (não são mais avisados)');
+  checar(await page.locator('#view-ajustes #pushToggle').count() === 0, 'notificações deveriam ter ido para a aba Alertas');
+  await page.click('.tab[data-view="remedios"]');
+  checar(await page.locator('#pushToggle').isVisible(), 'botão de ativar notificações não apareceu em Alertas');
+  await page.waitForFunction(() => !document.querySelector('#pushStatus').textContent.includes('—'));
+  // três tipos de aviso, um checkbox cada, todos marcados por padrão e salvos no aparelho
+  const tipos = await page.$$eval('#pushTipos input[type="checkbox"]', (xs) => xs.map((x) => [x.id, x.checked]));
+  checar(tipos.length === 3 && tipos.every(([, c]) => c), `esperava 3 checkboxes marcados: ${JSON.stringify(tipos)}`);
+  await page.click('label:has(#pushPref-salto)');
+  const prefsSalvas = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:push-prefs')));
+  checar(prefsSalvas && prefsSalvas.salto === false && prefsSalvas.previsao === true, `preferência não salvou: ${JSON.stringify(prefsSalvas)}`);
+  await page.click('label:has(#pushPref-salto)');
+  await page.click('#btnAjustes');
 
   // sincronização entre celulares: liga (gera código) e empurra pro /api/sync (stubado)
   await page.evaluate(() => {

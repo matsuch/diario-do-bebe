@@ -65,9 +65,32 @@
 
   <!-- ============ REMÉDIOS ============ -->
   <section class="view" id="view-remedios" hidden>
+    <div class="card">
+      <h3>Notificações</h3>
+      <p class="muted small" id="pushStatus">—</p>
+      <div id="pushIOS" class="push-ios" hidden>
+        <p class="small"><strong>No iPhone, as notificações só funcionam com o app instalado pelo Safari</strong> (iOS 16.4 ou mais novo):</p>
+        <ol class="small">
+          <li>Abra este endereço no <strong>Safari</strong> (não no Chrome).</li>
+          <li>Toque em <strong>Compartilhar</strong> (o quadrado com a seta) → <strong>Adicionar à Tela de Início</strong>.</li>
+          <li>Abra o app pelo ícone novo na Tela de Início e volte aqui na aba Alertas.</li>
+        </ol>
+        <p class="muted small">Se você já tem um ícone criado pelo Chrome, apague-o e use o do Safari. Seus dados voltam pela sincronização.</p>
+      </div>
+      <div class="row-2" id="pushBotoes">
+        <button class="btn btn-primary" id="pushToggle" type="button">Ativar notificações</button>
+        <button class="btn btn-ghost" id="pushTest" type="button" hidden>Enviar teste</button>
+      </div>
+      <div class="push-tipos" id="pushTipos">
+        <p class="small"><strong>Quero receber neste aparelho:</strong></p>
+      </div>
+      <p class="disclaimer">Os avisos saem do <strong>servidor</strong>, pela sincronização: chegam <strong>mesmo com o app fechado</strong> e se ajustam sozinhos (antecipou a mamada, o aviso muda junto). Cada aparelho escolhe os seus; quem começa uma mamada ou soneca não recebe o próprio aviso.</p>
+    </div>
+
+    <h2 class="section-title">🔔 Meus alertas</h2>
     <div class="stack" id="medList"></div>
     <button class="btn btn-ghost block" id="btnAddMed" type="button">+ Adicionar alerta</button>
-    <p class="disclaimer">Alertas por intervalo: remédios, vacinas, consultas, etc. O app só lembra os horários que você configurar — dose, intervalo e duração do tratamento seguem a prescrição médica.</p>
+    <p class="disclaimer">Alertas por intervalo: remédios, vacinas, consultas, etc. Eles aparecem no Início quando vencem (não viram notificação no celular). Dose, intervalo e duração do tratamento seguem a prescrição médica.</p>
   </section>
 
   <!-- ============ ATIVIDADES ============ -->
@@ -179,29 +202,6 @@
           <option value="240">4 horas</option>
         </select>
       </label>
-    </div>
-
-    <div class="card">
-      <h3>Notificações</h3>
-      <p class="muted small" id="pushStatus">—</p>
-      <div id="pushIOS" class="push-ios" hidden>
-        <p class="small"><strong>No iPhone, as notificações só funcionam com o app instalado pelo Safari</strong> (iOS 16.4 ou mais novo):</p>
-        <ol class="small">
-          <li>Abra este endereço no <strong>Safari</strong> (não no Chrome).</li>
-          <li>Toque em <strong>Compartilhar</strong> (o quadrado com a seta) → <strong>Adicionar à Tela de Início</strong>.</li>
-          <li>Abra o app pelo ícone novo na Tela de Início e volte aqui em Ajustes → Notificações.</li>
-        </ol>
-        <p class="muted small">Se você já tem um ícone criado pelo Chrome, apague-o e use o do Safari. Seus dados voltam pela sincronização.</p>
-      </div>
-      <div class="row-2" id="pushBotoes">
-        <button class="btn btn-primary" id="pushToggle" type="button">Ativar notificações</button>
-        <button class="btn btn-ghost" id="pushTest" type="button" hidden>Enviar teste</button>
-      </div>
-      <label class="field">
-        <span>Lembrar de anotar as trocas (horários)</span>
-        <input type="text" id="pushDiaper" placeholder="10:00, 14:00, 18:00, 22:00" autocomplete="off" inputmode="numeric">
-      </label>
-      <p class="disclaimer">Os avisos (mamada, alertas e trocas) saem do <strong>servidor</strong>, pela sincronização: chegam <strong>mesmo com o app fechado</strong>, em todos os aparelhos da família que ativarem, e se ajustam sozinhos (antecipou a mamada, o aviso muda junto). Deixe os horários de troca em branco para não ser lembrado.</p>
     </div>
 
     <div class="card">
