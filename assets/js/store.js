@@ -37,15 +37,7 @@ function estadoInicial() {
       //  'intervalo' — intervalo fixo desde o fim da última mamada (o "acordar
       //                de 3 em 3 horas" dos primeiros dias).
       feedMode: 'media',
-      notify: false,
-      // Notificações push simples via ntfy.sh (sem servidor próprio).
-      ntfy: {
-        enabled: false,
-        server: 'https://ntfy.sh',
-        topic: '',          // tópico secreto; qualquer um que souber recebe os avisos
-        onReminder: true,   // manda um push quando o aviso dispara (app aberto)
-      },
-      // Avisos automáticos pelo servidor (/api/cron): lidos pelo robô via perfil.
+      // Avisos automáticos pelo servidor (/api/cron, Web Push): lidos pelo robô via perfil.
       reminders: {
         diaperTimes: ['10:00', '14:00', '18:00', '22:00'], // horários fixos p/ lembrar de anotar trocas
         tzOffsetMin: -180, // fuso da família (Brasil, sem horário de verão)
@@ -71,8 +63,10 @@ function migrar(dados) {
   // A integração com WhatsApp saiu do app: some com a config antiga (tinha
   // chave de API e números, que não devem continuar indo no perfil sincronizado).
   delete s.settings.wa;
+  // Avisos locais e ntfy também saíram: o único canal agora é o Web Push.
+  delete s.settings.ntfy;
+  delete s.settings.notify;
   if (s.settings.feedMode !== 'intervalo') s.settings.feedMode = 'media';
-  s.settings.ntfy = { ...base.settings.ntfy, ...((dados.settings || {}).ntfy || {}) };
   s.settings.reminders = { ...base.settings.reminders, ...((dados.settings || {}).reminders || {}) };
   s.device = { ...base.device, ...(dados.device || {}) };
   s.meds = Array.isArray(dados.meds) ? dados.meds : base.meds;

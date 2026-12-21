@@ -16,7 +16,6 @@ const perfil = () => ({
   baby: { name: 'Teresa' },
   settings: {
     feedIntervalMin: 180,
-    ntfy: { enabled: true, server: 'https://ntfy.sh', topic: 'segredo' },
     reminders: { diaperTimes: [], tzOffsetMin: -180 }, // sem troca fixa p/ focar na mamada
   },
   meds: [],
@@ -42,7 +41,7 @@ function fakeDb({ now, families, events = {}, active = {} }) {
 
 function capturador() {
   const enviados = [];
-  return { enviados, publish: async (cfg, opts) => { enviados.push({ cfg, opts }); } };
+  return { enviados, publish: async (fam, opts) => { enviados.push({ fam, opts }); } };
 }
 
 const FAM = 'fam1';
@@ -54,9 +53,10 @@ await teste('envia a mamada vencida uma vez', async () => {
   const cap = capturador();
   const r = await runCron(db, cap);
   assert.equal(r.enviados, 1, 'deveria enviar 1 push');
-  assert.match(cap.enviados[0].opts.message, /mamada/i);
+  assert.match(cap.enviados[0].opts.body, /mamada/i);
   assert.equal(cap.enviados[0].opts.title, 'Rotina · Teresa');
-  assert.equal(cap.enviados[0].cfg.topic, 'segredo', 'usa o tópico do perfil');
+  assert.equal(cap.enviados[0].fam, FAM, 'envia para os aparelhos da família');
+  assert.match(cap.enviados[0].opts.tag, /^feed:/, 'tag estável (a notificação nova substitui a repetida)');
 });
 
 await teste('mamada em andamento no celular do parceiro silencia o aviso', async () => {
@@ -106,16 +106,6 @@ await teste('antecipar a mamada: o tick seguinte NÃO manda o aviso do horário 
   assert.equal(r2.enviados, 0, 'depois de mamar, nenhum aviso de mamada deve sair');
 });
 
-await teste('família com ntfy desligado é ignorada', async () => {
-  const now = 10 * MS_HOUR;
-  const p = perfil(); p.settings.ntfy.enabled = false;
-  const db = fakeDb({ now, families: [{ key: FAM, profile: p }], events: feedVencida(now) });
-  const cap = capturador();
-  const r = await runCron(db, cap);
-  assert.equal(r.consideradas, 0);
-  assert.equal(r.enviados, 0);
-});
-
 await teste('conta as falhas de envio na resposta (não fica igual a "nada a enviar")', async () => {
   const now = 10 * MS_HOUR;
   const db = fakeDb({ now, families: [{ key: FAM, profile: perfil() }], events: feedVencida(now) });
@@ -137,7 +127,7 @@ await teste('alertas sem id não colidem no dedup', async () => {
   const cap = capturador();
   const r = await runCron(db, cap);
   assert.equal(r.enviados, 2, 'os dois alertas precisam sair, não só um');
-  const nomes = cap.enviados.map((e) => e.opts.message).sort();
+  const nomes = cap.enviados.map((e) => e.opts.body).sort();
   assert.match(nomes[0], /ADZ Vitamina/);
   assert.match(nomes[1], /Cefalexina/);
 });

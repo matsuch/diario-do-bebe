@@ -179,42 +179,29 @@
           <option value="240">4 horas</option>
         </select>
       </label>
-      <label class="switch">
-        <span>Avisar quando chegar a hora</span>
-        <input type="checkbox" id="setNotify">
-      </label>
-      <p class="muted small">Os avisos só tocam com o app aberto ou em segundo plano recente. Mantenha os alarmes do celular para as madrugadas.</p>
     </div>
 
     <div class="card">
-      <label class="switch">
-        <span>Push pelo ntfy</span>
-        <input type="checkbox" id="ntfyEnabled">
-      </label>
-      <div id="ntfyFields" hidden>
-        <p class="muted small">Instale o app <strong>ntfy</strong> (iOS/Android), assine o tópico abaixo e receba os avisos como push — sem conta e sem servidor.</p>
-        <label class="field">
-          <span>Servidor</span>
-          <input type="url" id="ntfyServer" placeholder="https://ntfy.sh" autocomplete="off" inputmode="url">
-        </label>
-        <label class="field">
-          <span>Tópico (secreto)</span>
-          <input type="text" id="ntfyTopic" placeholder="rotina-bebe-xxxxxx" autocomplete="off">
-        </label>
-        <label class="switch">
-          <span>Mandar junto com o aviso local</span>
-          <input type="checkbox" id="ntfyOnReminder">
-        </label>
-        <div class="row-2">
-          <button class="btn btn-ghost" id="ntfyTest" type="button">Enviar teste</button>
-          <button class="btn btn-ghost" id="ntfyGen" type="button">Gerar tópico</button>
-        </div>
-        <label class="field">
-          <span>Lembrar de anotar as trocas (horários)</span>
-          <input type="text" id="ntfyDiaper" placeholder="10:00, 14:00, 18:00, 22:00" autocomplete="off" inputmode="numeric">
-        </label>
-        <p class="disclaimer">O tópico é <strong>público</strong> para quem souber o nome — por isso use um nome aleatório e não o compartilhe. Com a <strong>sincronização ligada</strong>, os avisos (mamada, remédios e trocas) são disparados <strong>automaticamente pelo servidor</strong> em tempo real — chegam <strong>mesmo com o app fechado</strong> e se ajustam sozinhos: se você antecipar uma mamada, o próximo aviso muda junto. Os horários de troca acima são os únicos fixos. Deixe em branco para não lembrar das trocas.</p>
+      <h3>Notificações</h3>
+      <p class="muted small" id="pushStatus">—</p>
+      <div id="pushIOS" class="push-ios" hidden>
+        <p class="small"><strong>No iPhone, as notificações só funcionam com o app instalado pelo Safari</strong> (iOS 16.4 ou mais novo):</p>
+        <ol class="small">
+          <li>Abra este endereço no <strong>Safari</strong> (não no Chrome).</li>
+          <li>Toque em <strong>Compartilhar</strong> (o quadrado com a seta) → <strong>Adicionar à Tela de Início</strong>.</li>
+          <li>Abra o app pelo ícone novo na Tela de Início e volte aqui em Ajustes → Notificações.</li>
+        </ol>
+        <p class="muted small">Se você já tem um ícone criado pelo Chrome, apague-o e use o do Safari. Seus dados voltam pela sincronização.</p>
       </div>
+      <div class="row-2" id="pushBotoes">
+        <button class="btn btn-primary" id="pushToggle" type="button">Ativar notificações</button>
+        <button class="btn btn-ghost" id="pushTest" type="button" hidden>Enviar teste</button>
+      </div>
+      <label class="field">
+        <span>Lembrar de anotar as trocas (horários)</span>
+        <input type="text" id="pushDiaper" placeholder="10:00, 14:00, 18:00, 22:00" autocomplete="off" inputmode="numeric">
+      </label>
+      <p class="disclaimer">Os avisos (mamada, alertas e trocas) saem do <strong>servidor</strong>, pela sincronização: chegam <strong>mesmo com o app fechado</strong>, em todos os aparelhos da família que ativarem, e se ajustam sozinhos (antecipou a mamada, o aviso muda junto). Deixe os horários de troca em branco para não ser lembrado.</p>
     </div>
 
     <div class="card">

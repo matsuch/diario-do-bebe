@@ -35,7 +35,7 @@ const checar = (cond, msg) => { if (!cond) falhas.push(msg); };
 await new Promise((r) => servidor.listen(PORTA, r));
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
-const executavel = ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium/chrome-linux/chrome']
+const executavel = ['/opt/pw-browsers/chromium-1194/chrome-linux/chrome', '/opt/pw-browsers/chromium/chrome-linux/chrome', '/opt/pw-browsers/chromium']
   .find((p) => fs.existsSync(p));
 const browser = await chromium.launch(executavel ? { executablePath: executavel } : {});
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'pt-BR' });
@@ -350,34 +350,15 @@ try {
   await page.click('#btnAjustes');
   await page.check('input[name="feedMode"][value="media"]');
 
-  // config de ntfy: liga (gera tópico), testa envio e programa lembretes (fetch stubado)
-  await page.check('#ntfyEnabled');
-  checar(!(await page.locator('#ntfyFields').isHidden()), 'campos de ntfy não apareceram ao ligar');
-  const topicoGerado = await page.inputValue('#ntfyTopic');
-  checar(/^rotina-bebe-/.test(topicoGerado), `tópico não foi sugerido: "${topicoGerado}"`);
-  await page.evaluate(() => {
-    window.__ntfy = [];
-    window.fetch = async (url, opts) => {
-      window.__ntfy.push({ url, body: opts.body, headers: opts.headers });
-      return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
-    };
-  });
-  await page.click('#ntfyTest');
-  await page.waitForFunction(() => window.__ntfy && window.__ntfy.length > 0, { timeout: 4000 });
-  const push = await page.evaluate(() => window.__ntfy[0]);
-  // Modo JSON do ntfy: vai na URL BASE com o tópico no corpo. Postar em
-  // /<tópico> faz o ntfy mostrar o JSON cru como texto da notificação.
-  checar(push.url === 'https://ntfy.sh', `URL do ntfy errada: ${push.url}`);
-  const corpoPush = JSON.parse(push.body);
-  checar(corpoPush.topic === topicoGerado, `tópico não foi no corpo: ${push.body}`);
-  checar(String(corpoPush.message).includes('Teste'), 'corpo do push errado');
-  // Prioridade precisa ser número: o nome ("high") faz o ntfy devolver 400.
-  checar(corpoPush.priority === undefined || typeof corpoPush.priority === 'number',
-    `prioridade precisa ser número, veio ${JSON.stringify(corpoPush.priority)}`);
+  // notificações: o ntfy e os avisos locais saíram; fica só o Web Push
+  checar(await page.locator('#ntfyEnabled').count() === 0, 'ntfy deveria ter saído dos Ajustes');
+  checar(await page.locator('#setNotify').count() === 0, 'aviso local deveria ter saído dos Ajustes');
+  checar(await page.locator('#pushToggle').isVisible(), 'botão de ativar notificações não apareceu');
+  checar(!(await page.textContent('#pushStatus')).includes('—'), 'status das notificações não foi preenchido');
   // horários fixos de troca: são lidos e normalizados no perfil (que sincroniza
   // pro servidor, onde o /api/cron os usa para lembrar de anotar as trocas).
-  await page.fill('#ntfyDiaper', '8h, 14:00, 22:30');
-  await page.dispatchEvent('#ntfyDiaper', 'change');
+  await page.fill('#pushDiaper', '8h, 14:00, 22:30');
+  await page.dispatchEvent('#pushDiaper', 'change');
   const trocas = await page.evaluate(
     () => JSON.parse(localStorage.getItem('rotina-bebe:v1')).settings.reminders.diaperTimes,
   );
