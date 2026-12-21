@@ -833,3 +833,9 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .push-ios { background: color-mix(in oklab, var(--line) 35%, transparent); border-radius: 12px; padding: 12px 14px; margin: 8px 0 12px; }
 .push-ios ol { margin: 8px 0; padding-left: 20px; line-height: 1.55; }
 .push-ios li + li { margin-top: 4px; }
+
+/* Tipos de aviso (Alertas → Notificações): um checkbox por tipo. */
+.push-tipos { margin-top: 14px; }
+.push-tipo { align-items: flex-start; border-top: 1px solid var(--line); }
+.push-tipo span { display: flex; flex-direction: column; gap: 2px; }
+.push-tipo em { font-style: normal; font-weight: 600; }

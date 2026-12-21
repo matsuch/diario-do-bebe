@@ -2,15 +2,17 @@
  * Função serverless da Vercel: /api/push — inscrição do aparelho no Web Push.
  *
  *   GET                                         -> { publicKey }  (chave VAPID pública)
- *   POST { action:'subscribe', familyCode, subscription, device }
+ *   POST { action:'subscribe', familyCode, subscription, device, prefs }
+ *        prefs = { previsao, inicio, salto } — os checkboxes de Alertas deste aparelho
  *   POST { action:'unsubscribe', endpoint }
  *   POST { action:'test', familyCode, endpoint } -> manda um aviso de teste só pra esse aparelho
  *
- * Os avisos de verdade saem do /api/cron, para todos os aparelhos da família.
+ * Os avisos de verdade saem do /api/cron (mamada/soneca prevista, salto) e do
+ * /api/sync (alguém começou uma mamada/soneca), para os aparelhos que os marcaram.
  */
 import { neon } from '@neondatabase/serverless';
 import { familyKey } from '../lib/family-key.mjs';
-import { ensurePushSchema, sendOne } from '../lib/web-push.mjs';
+import { ensurePushSchema, sendOne, limparPrefs } from '../lib/web-push.mjs';
 
 let _sql = null;
 const sql = (strings, ...values) => {
@@ -65,12 +67,13 @@ export default async function handler(req, res) {
       if (!inscricaoValida(sub)) return res.status(400).json({ error: 'inscrição inválida' });
       const device = String(body.device || '').slice(0, 40) || null;
       const limpa = { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } };
+      const prefs = JSON.stringify(limparPrefs(body.prefs));
       await sql`
-        insert into push_subscriptions (endpoint, family_key, sub, device)
-        values (${sub.endpoint}, ${key}, ${JSON.stringify(limpa)}::jsonb, ${device})
+        insert into push_subscriptions (endpoint, family_key, sub, device, prefs)
+        values (${sub.endpoint}, ${key}, ${JSON.stringify(limpa)}::jsonb, ${device}, ${prefs}::jsonb)
         on conflict (endpoint) do update
           set family_key = excluded.family_key, sub = excluded.sub,
-              device = excluded.device, updated_at = now()`;
+              device = excluded.device, prefs = excluded.prefs, updated_at = now()`;
       const r = await sql`select count(*)::int as n from push_subscriptions where family_key = ${key}`;
       return res.status(200).json({ ok: true, aparelhos: r[0].n });
     }

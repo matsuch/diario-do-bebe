@@ -182,3 +182,112 @@ export function vigiliaPorHorario(events, { wake, now = Date.now(), tzOffsetMin,
   if (peso < p.pesoMinimo) return null;
   return { min: Math.round(medianaPonderada(itens)), n: itens.length, peso, hora };
 }
+
+/* ------------------------------------------------------------ próxima soneca
+ * Mesma conta da Home (store.js) em forma pura, para o robô do servidor avisar
+ * a soneca igual ao que o app mostra. A procedência e o invariante da tabela
+ * estão documentados em store.js (bloco "JANELA DE SONO") e em tests/sleep.test.mjs.
+ */
+export const WAKE_WINDOWS = [
+  // Heurística, não diretriz. O comentário de cada linha traz os períodos de
+  // sono por 24h que ela implica (ver o invariante no bloco acima).
+  { d: 30,    min: 40,  max: 60 },   // 0–1 mês    → ~10,2 períodos/24h (~8–12 mamadas/dia)
+  { d: 60,    min: 60,  max: 90 },   // 1–2 meses  → ~6,8
+  { d: 90,    min: 75,  max: 105 },  // 2–3 meses  → ~5,7
+  { d: 120,   min: 90,  max: 120 },  // 3–4 meses  → ~5,7
+  { d: 180,   min: 120, max: 165 },  // 4–6 meses  → ~4,2  (≈3,2 sonecas; [GAL] 3,1 aos 0–5m)
+  { d: 270,   min: 150, max: 210 },  // 6–9 meses  → ~3,3  (≈2,3 sonecas)
+  { d: 365,   min: 180, max: 240 },  // 9–12 meses → ~2,9  (≈1,9 sonecas; [GAL] 1,2 aos 12m)
+  { d: 540,   min: 210, max: 300 },  // 12–18 meses→ ~2,7
+  { d: 99999, min: 300, max: 360 },  // 18+ meses  → ~2,1  (1 soneca + noite)
+];
+
+const PERSONAL_MIN_SAMPLES = 4;
+const PERSONAL_FULL_SAMPLES = 10;
+const PERSONAL_DAYS = 14;
+
+/** Janela de sono da idade (dias de vida). Sem data: assume recém-nascido. */
+export function janelaIdade(dias) {
+  const d = dias ?? 20;
+  return WAKE_WINDOWS.find((w) => d <= w.d);
+}
+
+/** Período do dia ('dia' 6–18h, 'noite' 18–24h, 'madrugada' 0–6h). Sem fuso, o do aparelho. */
+export function periodoDoDia(ts, tzOffsetMin) {
+  const h = Math.floor(horaDoDia(ts, tzOffsetMin));
+  if (h >= 6 && h < 18) return 'dia';
+  return h >= 18 ? 'noite' : 'madrugada';
+}
+
+function medianaSimples(arr) {
+  const s = [...arr].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Tempos acordado (min) antes de cada sono recente, com o período em que o sono começou. */
+export function temposAcordado(events, { ref = Date.now(), tzOffsetMin } = {}) {
+  const desde = ref - PERSONAL_DAYS * MS_DIA;
+  const sonos = (events || [])
+    .filter((e) => e && !e.deleted && e.type === 'sleep' && e.endAt && e.at >= desde - MS_DIA)
+    .sort((a, b) => a.at - b.at);
+  const gaps = [];
+  for (let i = 1; i < sonos.length; i += 1) {
+    const ant = sonos[i - 1]; const cur = sonos[i];
+    if (cur.at < desde) continue;
+    const gap = (cur.at - ant.endAt) / MS_MIN;
+    if (gap < 20 || gap > 8 * 60) continue;  // descarta lixo e vigília de dia inteiro
+    gaps.push({ min: gap, periodo: periodoDoDia(cur.at, tzOffsetMin) });
+  }
+  return gaps;
+}
+
+/**
+ * Janela de sono personalizada: { min, max, personal, n, periodo, escopo }.
+ * `escopo` diz de onde veio: 'horario' (o que o bebê costuma fazer quando
+ * acorda nesse horário), 'periodo', 'geral' (todos os períodos) ou 'idade'.
+ * Com `wake` (o acordar), tenta primeiro o horário.
+ */
+export function janelaSonecaPessoal(events, {
+  ref = Date.now(), dias = null, tzOffsetMin, periodo = periodoDoDia(ref, tzOffsetMin), wake = null,
+} = {}) {
+  const base = janelaIdade(dias);
+  const todos = temposAcordado(events, { ref, tzOffsetMin });
+  const mid = (base.min + base.max) / 2;
+  const meia = Math.max(10, (base.max - base.min) / 2 * 0.75); // faixa um pouco mais estreita
+  const limitar = (v) => Math.min(base.max * 1.4, Math.max(base.min * 0.6, v));
+  const janela = (centro, n, escopo) => ({
+    d: base.d, min: Math.round(centro - meia), max: Math.round(centro + meia), personal: true, n, periodo, escopo,
+  });
+
+  if (wake != null) {
+    const k = vigiliaPorHorario(events, { wake, now: ref, tzOffsetMin });
+    if (k) {
+      const peso = Math.min(1, k.peso / PERSONAL_FULL_SAMPLES);
+      return { ...janela(mid * (1 - peso) + limitar(k.min) * peso, k.n, 'horario'), hora: k.hora };
+    }
+  }
+
+  const doPeriodo = todos.filter((g) => g.periodo === periodo);
+  let amostras = null; let escopo = 'idade';
+  if (doPeriodo.length >= PERSONAL_MIN_SAMPLES) { amostras = doPeriodo; escopo = 'periodo'; }
+  else if (todos.length >= PERSONAL_MIN_SAMPLES) { amostras = todos; escopo = 'geral'; }
+  if (!amostras) return { ...base, personal: false, n: todos.length, periodo, escopo };
+  const gaps = amostras.map((g) => g.min);
+  const peso = Math.min(1, gaps.length / PERSONAL_FULL_SAMPLES);
+  return janela(mid * (1 - peso) + limitar(medianaSimples(gaps)) * peso, gaps.length, escopo);
+}
+
+/**
+ * Próxima soneca a partir do último acordar (`wake`): { wake, start, end, window }
+ * — ou null sem acordar registrado. Quem chama decide o "está dormindo agora".
+ */
+export function proximaSoneca(events, { ref = Date.now(), dias = null, tzOffsetMin, wake = null } = {}) {
+  if (!wake) return null;
+  // Sem histórico no horário, o período que vale é o de quando a soneca deve
+  // acontecer, não o de agora.
+  const base = janelaIdade(dias);
+  const periodo = periodoDoDia(wake + ((base.min + base.max) / 2) * MS_MIN, tzOffsetMin);
+  const w = janelaSonecaPessoal(events, { ref, dias, tzOffsetMin, periodo, wake });
+  return { wake, start: wake + w.min * MS_MIN, end: wake + w.max * MS_MIN, window: w };
+}

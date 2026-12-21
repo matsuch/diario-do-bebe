@@ -104,6 +104,7 @@ function irPara(view) {
   $('#topTitle').textContent = TITULOS[view];
   window.scrollTo({ top: 0 });
   render();
+  if (view === 'remedios') { renderPushTipos(); renderPush(); }
 }
 
 /* ================================================================ AGORA */
@@ -2115,8 +2116,6 @@ function renderAjustes() {
   setVal('#syncDevice', S.deviceName());
   renderSyncStatus();
 
-  setVal('#pushDiaper', (state.settings.reminders?.diaperTimes || []).join(', '));
-  renderPush();
 }
 
 /** Texto do modo de previsão da mamada (média × intervalo fixo) nos Ajustes. */
@@ -2258,19 +2257,6 @@ function ligarEventosSync() {
 
 /* ================================================================ notificações (UI) */
 
-/** "10:00, 14h, 8:5" -> ['08:05','10:00','14:00'] (válidos, únicos, ordenados). */
-function parseHorarios(bruto) {
-  const vistos = new Set();
-  (String(bruto).match(/\d{1,2}\s*[:h]\s*\d{0,2}/g) || []).forEach((tok) => {
-    const [h, m = '0'] = tok.split(/[:h]/);
-    const hh = Number(h); const mm = Number(m || 0);
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      vistos.add(`${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
-    }
-  });
-  return [...vistos].sort();
-}
-
 let pushLigado = false;
 
 async function renderPush() {
@@ -2289,12 +2275,12 @@ async function renderPush() {
     status.textContent = 'Bloqueadas. Libere nos ajustes do celular (Notificações → Rotina) e volte aqui.';
   } else if (pushLigado) {
     status.textContent = SYNC.isEnabled()
-      ? 'Ativas neste aparelho: avisos de mamada, alertas e trocas chegam mesmo com o app fechado.'
+      ? 'Ativas neste aparelho: os avisos marcados abaixo chegam mesmo com o app fechado.'
       : 'Ativas, mas a sincronização está desligada: ligue-a para os avisos saírem.';
   } else {
     status.textContent = SYNC.isEnabled()
       ? 'Desligadas neste aparelho.'
-      : 'Ligue a sincronização (acima) e depois ative as notificações.';
+      : 'Ligue a sincronização em Ajustes (⚙️) e depois ative as notificações aqui.';
   }
 }
 
@@ -2306,7 +2292,7 @@ function ligarEventosPush() {
         await PUSH.desativar();
         toast('Notificações desligadas neste aparelho');
       } else {
-        if (!SYNC.isEnabled()) { toast('Ligue a sincronização primeiro'); return; }
+        if (!SYNC.isEnabled()) { toast('Ligue a sincronização em Ajustes primeiro'); return; }
         await PUSH.ativar({ familyCode: SYNC.getCode(), device: S.deviceName() });
         toast('Notificações ativadas ✅');
       }
@@ -2331,9 +2317,28 @@ function ligarEventosPush() {
     }
   });
 
-  $('#pushDiaper').addEventListener('change', (e) => {
-    state.settings.reminders.diaperTimes = parseHorarios(e.target.value);
-    S.save();
+}
+
+/** Checkboxes dos três tipos de aviso (preferência deste aparelho). */
+function renderPushTipos() {
+  const caixa = $('#pushTipos');
+  if (!caixa || caixa.dataset.pronto) return;
+  caixa.dataset.pronto = '1';
+  const atuais = PUSH.prefs();
+  PUSH.TIPOS.forEach((t) => {
+    const linha = el('label', 'switch push-tipo');
+    const texto = el('span', null, `${t.rotulo}<em class="muted small">${t.detalhe}</em>`);
+    const caixaMarca = document.createElement('input');
+    caixaMarca.type = 'checkbox';
+    caixaMarca.id = `pushPref-${t.id}`;
+    caixaMarca.checked = atuais[t.id];
+    caixaMarca.addEventListener('change', () => {
+      PUSH.definirPref(t.id, caixaMarca.checked, { familyCode: SYNC.getCode(), device: S.deviceName() })
+        .then(() => toast(caixaMarca.checked ? 'Aviso ligado neste aparelho' : 'Aviso desligado neste aparelho'))
+        .catch(() => toast('Salvo aqui; vai pro servidor na próxima sincronização'));
+    });
+    linha.append(texto, caixaMarca);
+    caixa.append(linha);
   });
 }
 
