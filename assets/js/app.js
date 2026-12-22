@@ -2020,7 +2020,6 @@ function renderAtividades() {
   // De noite (19h às 6h) a lista já abre nas músicas de dormir.
   const h = new Date().getHours();
   filtrarMusicas(h >= 19 || h < 6 ? 'dormir' : null);
-  filtrarMusicas(null);
 }
 
 /* ================================================================ EVOLUÇÃO */
