@@ -89,6 +89,9 @@
       <p class="disclaimer">Os avisos saem do <strong>servidor</strong>, pela sincronização: chegam <strong>mesmo com o app fechado</strong> e se ajustam sozinhos (antecipou a mamada, o aviso muda junto). Cada aparelho escolhe os seus; quem começa uma mamada ou soneca não recebe o próprio aviso.</p>
     </div>
 
+    <h2 class="section-title">💉 Vacinas do SUS</h2>
+    <div class="stack" id="vacinas"></div>
+
     <h2 class="section-title">🔔 Meus alertas</h2>
     <div class="stack" id="medList"></div>
     <button class="btn btn-ghost block" id="btnAddMed" type="button">+ Adicionar alerta</button>
@@ -120,11 +123,14 @@
       <button class="subtab is-active" id="evoTabGuia" data-evo="guia" role="tab" aria-selected="true" type="button">Guia</button>
       <button class="subtab" id="evoTabRegistros" data-evo="registro" role="tab" aria-selected="false" type="button">Crescimento</button>
       <button class="subtab" id="evoTabDiario" data-evo="diario" role="tab" aria-selected="false" type="button">Rotina</button>
+      <button class="subtab" id="evoTabComida" data-evo="comida" role="tab" aria-selected="false" type="button">Comida</button>
     </div>
     <h2 class="section-title evo-registro" id="guiaAncora">Crescimento</h2>
     <div class="measure-grid evo-registro" id="medidaGrid"></div>
     <button class="btn btn-ghost block evo-registro" id="btnMedida" type="button">Registrar peso e altura</button>
+    <button class="btn btn-ghost block evo-registro" id="btnConsulta" type="button">🩺 Relatório para a consulta</button>
     <p class="muted small center evo-registro" id="evolucaoNota"></p>
+    <div class="evo-diario" id="conquistas"></div>
     <div class="evo-diario" id="evolucaoRotina"></div>
     <h2 class="section-title evo-diario">Últimos 7 dias</h2>
     <div class="stack evo-diario">
@@ -132,6 +138,12 @@
       <div id="chartXixi"></div>
       <div id="chartCoco"></div>
     </div>
+    <div class="evo-comida" id="comidaIntro"></div>
+    <button class="btn btn-primary block evo-comida" id="btnComida" type="button">🥄 Registrar alimento</button>
+    <h2 class="section-title evo-comida">Alergênicos</h2>
+    <div class="evo-comida" id="comidaAlergenos"></div>
+    <h2 class="section-title evo-comida">Já provou</h2>
+    <div class="stack evo-comida" id="comidaLista"></div>
   </section>
 
   <!-- ============ AJUSTES ============ -->

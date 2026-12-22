@@ -455,6 +455,55 @@ try {
   }
   await page.click('.tab[data-view="agora"]');
 
+  // ---- Fase 3 ----
+  // vacinas: bebê de 43 dias já passou da idade "ao nascer"; marcar as duas de uma vez.
+  await page.click('.tab[data-view="remedios"]');
+  checar(await page.locator('#vacinas .vac-grupo').count() >= 2, 'calendário de vacinas não apareceu em Alertas');
+  const marcarTodas = page.locator('#vacinas .vac-grupo').first().locator('.link-btn');
+  checar(await marcarTodas.count() === 1, 'faltou o atalho "Marcar as 2 como tomadas" das vacinas ao nascer');
+  await marcarTodas.click();
+  const vacinas = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:v1')).events
+    .filter((e) => e.type === 'vaccine' && !e.deleted).map((e) => e.vacina).sort());
+  checar(JSON.stringify(vacinas) === '["bcg","hepb-0"]', `vacinas ao nascer não foram marcadas: ${vacinas}`);
+  checar((await page.textContent('#vacinas')).includes('gov.br'), 'vacinas sem a fonte do calendário');
+  await shot('vacinas.png');
+
+  // relatório de consulta: anotar uma pergunta (vira evento sincronizado, fora da linha do tempo).
+  await page.click('.tab[data-view="evolucao"]');
+  await page.click('.subtab[data-evo="registro"]');
+  await page.click('#btnConsulta');
+  checar((await page.textContent('.sheet')).includes('Média dos últimos 14 dias'), 'relatório de consulta não abriu');
+  await page.fill('.nova-pergunta input', 'Quando começar a dar água?');
+  await page.click('.nova-pergunta button');
+  checar(await page.locator('.pergunta').count() === 1, 'pergunta para o pediatra não foi anotada');
+  await shot('consulta.png');
+  await page.click('#sheetClose');
+
+  // comida: registrar um alimento com alergênico.
+  await page.click('.tab[data-view="evolucao"]');
+  await page.click('.subtab[data-evo="comida"]');
+  checar((await page.textContent('#comidaIntro')).includes('6 meses'), 'Comida não explicou que começa por volta dos 6 meses');
+  await page.click('#btnComida');
+  await page.fill('.sheet input[name="food"]', 'Ovo');
+  await page.click('.sheet .chips-escolha input[value="ovo"]', { force: true });
+  await page.click('.sheet button[type="submit"]');
+  checar((await page.textContent('#comidaLista')).includes('ovo'), 'alimento registrado não apareceu em "Já provou"');
+  checar(await page.locator('#comidaAlergenos .alergeno.is-ok').count() === 1, 'alergênico ovo não ficou marcado como oferecido');
+  await shot('comida.png');
+
+  // passagem de turno: simula que este aparelho ficou 3h sem abrir o app.
+  // (Fechar ou recarregar marca "visto agora", então o teste volta ao app pelo evento de visibilidade.)
+  await page.click('.tab[data-view="agora"]');
+  await page.evaluate(() => {
+    localStorage.setItem('rotina-bebe:visto', String(Date.now() - 3 * 3600000));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  checar(await page.locator('#nextCards .turno').count() === 1, 'resumo "Enquanto você estava fora" não apareceu');
+  await page.click('#nextCards .turno .link-btn');
+  checar(await page.locator('#nextCards .turno').count() === 0, '"Entendi" não fechou o resumo do turno');
+  const timeline = await page.textContent('#view-agora');
+  checar(!timeline.includes('Quando começar a dar água'), 'pergunta ao pediatra não deveria aparecer na linha do tempo');
+
   // persistência e service worker
   const antes = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:v1')).events.length);
   await page.reload({ waitUntil: 'networkidle' });

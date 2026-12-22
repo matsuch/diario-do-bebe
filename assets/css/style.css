@@ -309,15 +309,17 @@ button.prox { cursor: pointer; }
 .btn.block { display: block; width: 100%; margin-top: var(--sp-tight); }
 
 /* ---------- Evolução: sub-abas Guia / Registros / Diário ---------- */
-.subtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 16px; }
+.subtabs { display: grid; grid-template-columns: 0.8fr 1.25fr 1fr 1fr; gap: 4px; padding: 4px; background: var(--surface-2); border-radius: 16px; }
 .subtab {
   appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700;
   min-height: 44px; border-radius: 12px; cursor: pointer; transition: background .2s, color .2s;
+  font-size: 14px; padding: 0 2px;
 }
 .subtab.is-active { background: var(--accent); color: var(--accent-ink); }
-#view-evolucao[data-sub="guia"] > :is(.evo-registro, .evo-diario),
-#view-evolucao[data-sub="registro"] > :is([data-guia], .evo-diario),
-#view-evolucao[data-sub="diario"] > :is([data-guia], .evo-registro) { display: none; }
+#view-evolucao[data-sub="guia"] > :is(.evo-registro, .evo-diario, .evo-comida),
+#view-evolucao[data-sub="registro"] > :is([data-guia], .evo-diario, .evo-comida),
+#view-evolucao[data-sub="diario"] > :is([data-guia], .evo-registro, .evo-comida),
+#view-evolucao[data-sub="comida"] > :is([data-guia], .evo-registro, .evo-diario) { display: none; }
 
 /* ---------- barra de registro (Início) ----------
  * Fixa logo acima das abas, na altura do polegar: Mamada, Fralda, Dormiu.
@@ -698,11 +700,64 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 }
 .atalho.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .seg.seg-4 { grid-template-columns: repeat(4, 1fr); }
+.seg.seg-3 { grid-template-columns: repeat(3, 1fr); }
+.seg-3 .seg-opt span { font-size: 13px; padding: 6px 2px; }
 .seg-4 .seg-opt span { font-size: 13px; padding: 6px 2px; }
 
 /* Primeiro uso */
 .boas-vindas h3 { font-size: 18px; margin-bottom: 4px; }
 .boas-vindas .field { margin: 12px 0 0; }
+
+/* ---------- Início: passagem de turno e conquista da semana ---------- */
+.turno { border-color: color-mix(in oklab, var(--sleep) 40%, var(--line-soft)); }
+.turno h3, .conquista h3 { font-size: 16px; }
+.turno ul, .conquistas ul { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14px; }
+.turno .link-btn { margin-top: 6px; }
+.conquista { display: flex; align-items: center; gap: 12px; }
+.conquista p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+
+/* ---------- vacinas ---------- */
+.vac-grupo .vac-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.vac-grupo .vac-topo b { font-size: 16px; }
+.vac-grupo .vac-topo span { color: var(--muted); font-size: 13px; font-weight: 700; }
+.vac-grupo.is-agora { border-color: var(--accent); background: var(--accent-soft); }
+.vac {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0;
+  background: none; border: 0; border-top: 1px solid var(--line-soft); color: inherit; text-align: left; cursor: pointer;
+}
+.vac:first-of-type { border-top: 0; }
+.vac-check {
+  width: 26px; height: 26px; flex: none; border-radius: 8px; border: 1.5px solid var(--line);
+  display: grid; place-items: center; font-size: 15px; font-weight: 900; color: var(--accent-ink);
+}
+.vac.is-tomada .vac-check { background: var(--diaper); border-color: var(--diaper); }
+.vac-b { flex: 1; min-width: 0; display: grid; }
+.vac-b b { font-size: 14.5px; }
+.vac-b span { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.vac.is-atrasada .vac-b span { color: var(--late); }
+.vac-resumo { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+
+/* ---------- relatório de consulta / perguntas ---------- */
+.consulta h4 { margin: 16px 0 6px; font-size: 14px; color: var(--muted); }
+.consulta ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.pergunta { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.pergunta.is-feita span { text-decoration: line-through; color: var(--muted); }
+.pergunta span { flex: 1; font-size: 14px; }
+.pergunta .del { background: none; border: 0; color: var(--muted); min-width: 44px; min-height: 44px; cursor: pointer; font-size: 16px; }
+.nova-pergunta { display: flex; gap: 8px; margin-top: 8px; }
+.nova-pergunta input { flex: 1; min-width: 0; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px; }
+
+/* ---------- comida ---------- */
+.alergenos { display: flex; flex-wrap: wrap; gap: 8px; }
+.alergeno { padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; font-weight: 700; color: var(--muted); }
+.alergeno.is-ok { color: var(--diaper); border-color: color-mix(in oklab, var(--diaper) 50%, var(--line)); }
+.alergeno.is-reacao { color: var(--late); border-color: color-mix(in oklab, var(--late) 50%, var(--line)); }
+.chips-escolha { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips-escolha label { position: relative; }
+.chips-escolha input { position: absolute; opacity: 0; inset: 0; margin: 0; }
+.chips-escolha span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 14px; font-weight: 700; }
+.chips-escolha input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chips-escolha input:focus-visible + span { outline: 2px solid var(--sleep); outline-offset: 2px; }
 
 /* ---------- remédios ---------- */
 .med { display: block; }
