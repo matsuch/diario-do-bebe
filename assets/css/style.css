@@ -36,6 +36,7 @@
   --sp-block: 16px;    /* padrão entre dois blocos da mesma seção */
   --sp-section: 26px;  /* respiro que abre uma seção nova */
   --tabbar-h: calc(64px + env(safe-area-inset-bottom));
+  --dock-h: 76px;      /* barra de registro do Início, logo acima das abas */
   --edge: 16px;
   color-scheme: dark;
 }
@@ -178,16 +179,6 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
   .hero-now-g { transition: none; }
 }
 
-.focus-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.fchip {
-  display: flex; align-items: center; gap: 9px;
-  background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r-md); padding: 11px 12px;
-}
-.fchip .chip { width: 38px; height: 38px; font-size: 19px; }
-.fchip-b { display: grid; min-width: 0; }
-.fchip-b span { color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fchip-b b { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
-
 /* chips glossy (aproximam os ícones 3D do Napper) — base + tons por categoria */
 .chip, .item .emoji {
   border-radius: 50%; flex: none; display: grid; place-items: center; line-height: 1;
@@ -245,6 +236,24 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 /* .card não tem margem própria: solto numa tela quem espaça é o ritmo da tela;
  * dentro de uma lista (.stack), o gap dela. Uma margem aqui somaria com o gap e
  * abriria entre os cards um buraco maior que o das outras listas. */
+
+/* ---------- card "Próximos": uma linha por coisa (mamada, soneca, alerta) ---------- */
+.proximos { padding: 4px 14px; }
+.prox {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; text-align: left;
+  background: none; border: 0; color: inherit; font: inherit;
+}
+button.prox { cursor: pointer; }
+.prox + .prox { border-top: 1px solid var(--line-soft); }
+.prox .chip { width: 38px; height: 38px; font-size: 19px; }
+.prox-b { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.prox-b b { font-size: 15px; font-weight: 800; }
+.prox-b span { color: var(--muted); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.prox-when { flex: none; text-align: right; display: grid; gap: 1px; }
+.prox-when b { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.prox-when span { color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.prox.is-due .prox-when b, .prox.is-due .prox-when span { color: var(--accent); }
+.prox.is-late .prox-when b, .prox.is-late .prox-when span { color: var(--late); }
 
 /* ---------- cartões "próximo" (linhas de ação, altura uniforme) ---------- */
 .next {
@@ -310,32 +319,49 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 #view-evolucao[data-sub="registro"] > :is([data-guia], .evo-diario),
 #view-evolucao[data-sub="diario"] > :is([data-guia], .evo-registro) { display: none; }
 
-/* ---------- registrar rápido (tiles uniformes com chip glossy) ---------- */
-.quick-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-.quick {
-  background: none; border: 0; border-radius: var(--r-md);
-  padding: 4px 0; display: grid; gap: 8px; justify-items: center;
-  font-size: 11.5px; font-weight: 700; color: var(--text); cursor: pointer;
-  transition: transform .1s ease;
+/* ---------- barra de registro (Início) ----------
+ * Fixa logo acima das abas, na altura do polegar: Mamada, Fralda, Dormiu.
+ * Durante a mamada/soneca o botão acende e mostra o tempo correndo. */
+body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
+.dock {
+  position: fixed; left: 0; right: 0; bottom: var(--tabbar-h); z-index: 29;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  padding: 8px var(--edge); max-width: 620px; margin: 0 auto;
+  background: color-mix(in oklab, var(--bg) 92%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
-.quick:active { transform: scale(.93); }
-.quick span {
-  width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
-  font-size: 24px; line-height: 1;
-  background:
-    radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.18), rgba(255,255,255,0) 46%),
-    var(--surface-2);
-  border: 1px solid var(--line-soft);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
-  transition: border-color .15s ease;
+.dock-btn {
+  min-height: 60px; border-radius: var(--r-md); cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  font-size: 15px; font-weight: 800; transition: transform .1s ease, background .15s ease;
 }
-.quick em { font-style: normal; }
-/* tinte cada ação com sua cor */
-.quick[data-quick="mamada"] span { background: radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.22), rgba(255,255,255,0) 46%), color-mix(in oklab, var(--accent) 24%, var(--surface-2)); border-color: color-mix(in oklab, var(--accent) 34%, var(--line)); }
-.quick[data-quick="xixi"] span { background: radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.22), rgba(255,255,255,0) 46%), color-mix(in oklab, var(--med) 22%, var(--surface-2)); border-color: color-mix(in oklab, var(--med) 32%, var(--line)); }
-.quick[data-quick="cocô"] span { background: radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.2), rgba(255,255,255,0) 46%), color-mix(in oklab, #c9955f 22%, var(--surface-2)); border-color: color-mix(in oklab, #c9955f 30%, var(--line)); }
-.quick[data-quick="arroto"] span { background: radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.22), rgba(255,255,255,0) 46%), color-mix(in oklab, var(--diaper) 22%, var(--surface-2)); border-color: color-mix(in oklab, var(--diaper) 32%, var(--line)); }
-.quick[data-quick="sono"] span { background: radial-gradient(120% 120% at 30% 22%, rgba(255,255,255,.22), rgba(255,255,255,0) 46%), color-mix(in oklab, var(--sleep) 24%, var(--surface-2)); border-color: color-mix(in oklab, var(--sleep) 34%, var(--line)); }
+.dock-btn:active { transform: scale(.96); }
+.dock-btn span { font-size: 22px; line-height: 1; }
+.dock-btn b { font-weight: 800; }
+.dock-btn small { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; opacity: .8; }
+/* com o tempo correndo, rótulo e tempo empilham ao lado do ícone */
+.dock-btn:has(small:not([hidden])) { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-content: center; }
+.dock-btn:has(small:not([hidden])) span { grid-row: span 2; align-self: center; }
+.dock-btn:has(small:not([hidden])) b, .dock-btn:has(small:not([hidden])) small { text-align: left; line-height: 1.15; }
+.dock-btn[data-quick="mamada"] { border-color: color-mix(in oklab, var(--accent) 40%, var(--line)); background: color-mix(in oklab, var(--accent) 14%, var(--surface-2)); }
+.dock-btn[data-quick="fralda"] { border-color: color-mix(in oklab, var(--diaper) 34%, var(--line)); background: color-mix(in oklab, var(--diaper) 10%, var(--surface-2)); }
+.dock-btn[data-quick="sono"] { border-color: color-mix(in oklab, var(--sleep) 40%, var(--line)); background: color-mix(in oklab, var(--sleep) 14%, var(--surface-2)); }
+.dock-btn[data-quick="mamada"].is-on { background: var(--accent); color: var(--accent-ink); border-color: transparent; box-shadow: 0 6px 20px -10px var(--accent); }
+.dock-btn[data-quick="sono"].is-on { background: var(--sleep); color: #1b1840; border-color: transparent; }
+
+/* Fralda: três escolhas grandes na ficha */
+.fralda-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding-bottom: 6px; }
+.fralda-opt {
+  min-height: 96px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2);
+  display: grid; place-items: center; gap: 6px; padding: 12px 6px; font-weight: 800; font-size: 15px; cursor: pointer;
+}
+.fralda-opt span { font-size: 30px; line-height: 1; }
+.fralda-opt:active { transform: scale(.96); background: color-mix(in oklab, var(--diaper) 16%, var(--surface-2)); }
+
+/* registros menos frequentes, numa linha só */
+.row-3 { display: grid; grid-template-columns: 1fr 1fr 0.8fr; gap: 8px; }
+.row-3 > .btn { padding: 12px 6px; font-size: 14px; text-wrap: balance; line-height: 1.2; min-height: 48px; }
 
 /* ---------- sono ---------- */
 .sono-card .timer { color: var(--sleep); }
@@ -575,12 +601,9 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .item-title:has(.live-pill, .tag-pill) > * { margin-left: 0; }
 .item-sub { color: var(--muted); font-size: 13px; font-weight: 600; }
 .item-time { color: var(--muted); font-size: 14px; font-weight: 700; }
-.item-del { border: 0; background: none; color: var(--muted); font-size: 16px; padding: 6px 2px; margin-left: 2px; cursor: pointer; border-radius: 8px; }
-.item-del:active { color: var(--danger); }
-.item-edit { border: 0; background: none; color: var(--muted); font-size: 15px; padding: 6px 2px; margin-left: 2px; cursor: pointer; border-radius: 8px; }
-.item-edit:active { color: var(--sleep); }
-.item.editavel .item-body { cursor: pointer; }
-.item.editavel .item-body:active { opacity: .6; }
+.item-chev { color: var(--muted); font-size: 20px; line-height: 1; margin-left: -4px; opacity: .7; }
+.item.editavel { cursor: pointer; transition: background .15s ease; }
+.item.editavel:active { background: var(--surface-2); }
 
 /* registro em andamento: o cronômetro ainda está rodando, nada foi fechado */
 .item.is-live {
@@ -622,6 +645,8 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .timer-card.is-done .timer { color: var(--diaper); }
 .burp-meta { margin: -8px 0 14px; font-size: 13px; color: var(--muted); font-weight: 700; }
 .burp-meta.is-done { color: var(--diaper); }
+.feed-card > p { margin: 0 0 12px; }
+.feed-card .switch { margin-top: 8px; }
 .side-row { display: flex; gap: 10px; }
 .side-btn {
   flex: 1; padding: 17px 8px; border-radius: var(--r-md); cursor: pointer;
@@ -631,6 +656,14 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
 .side-btn:active { transform: scale(.97); }
 .side-btn.is-active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .side-btn .side-min { display: block; font-size: 12px; font-weight: 700; opacity: .75; margin-top: 2px; }
+
+/* ação secundária discreta (ex.: "Cancelar mamada"): texto, longe do botão principal */
+.link-btn {
+  display: block; margin: 12px auto 0; padding: 10px 14px; min-height: 44px;
+  background: none; border: 0; color: var(--muted); font-weight: 700; font-size: 14px;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.link-btn:active { color: var(--danger); }
 
 /* ---------- remédios ---------- */
 .med { display: block; }
@@ -740,6 +773,12 @@ button, input, select, textarea { font: inherit; color: inherit; letter-spacing:
   background: var(--surface-2); border: 1px solid var(--line);
   padding: 12px 20px; border-radius: 999px; font-size: 14px; font-weight: 700;
   box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .6); animation: toastin .22s ease;
+  display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 32px);
+}
+body.com-dock .toast { bottom: calc(var(--tabbar-h) + var(--dock-h) + 10px); }
+.toast-acao {
+  border: 0; background: none; color: var(--accent); font-weight: 800; font-size: 14px;
+  padding: 8px 2px; margin: -8px 0; min-height: 44px; cursor: pointer; flex: none;
 }
 @keyframes toastin { from { opacity: 0; transform: translate(-50%, 8px); } }
 
