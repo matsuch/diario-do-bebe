@@ -18,13 +18,14 @@ const TITULOS = {
   agora: 'Início',
   remedios: 'Alertas',
   evolucao: 'Evolução',
-  atividades: 'Atividades',
+  atividades: 'Músicas',
   ajustes: 'Ajustes',
 };
 
 const BURP_TARGET_MIN = 20; // meta do cronômetro de arroto
 
 let viewAtual = 'agora';
+let viewAntesAjustes = 'agora'; // para o "‹ Voltar" dos Ajustes
 let evoAba = 'guia'; // sub-aba da Evolução: 'guia' (padrão), 'registro' ou 'diario'
 let diaDiario = 0; // 0 = hoje, -1 = ontem...
 let burpAvisado = false; // já avisou que a meta de arroto foi atingida?
@@ -134,9 +135,15 @@ async function copiar(texto) {
 function irPara(view) {
   // A Evolução sempre abre no Guia (o texto explicativo); os registros ficam na outra aba.
   if (view === 'evolucao' && viewAtual !== 'evolucao') evoAba = 'guia';
+  if (view === 'ajustes' && viewAtual !== 'ajustes') viewAntesAjustes = viewAtual;
   viewAtual = view;
   $$('.view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
-  $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.view === view));
+  $$('.tab').forEach((t) => {
+    const ativa = t.dataset.view === view;
+    t.classList.toggle('is-active', ativa);
+    if (ativa) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+  });
   // Ajustes saiu da tabbar e virou a engrenagem do topo: ela é quem marca a view.
   $('#btnAjustes').classList.toggle('is-on', view === 'ajustes');
   // A barra de registro só aparece no Início.
@@ -699,11 +706,52 @@ function subProximaMamada() {
   return juntar(desde, `${de} costuma pedir a cada ~${fmtMin(p.min)}`);
 }
 
+/**
+ * Primeiro uso: nome, nascimento e menina/menino num card só. O nascimento
+ * liga o Guia e a janela de sono; o sexo, as curvas da OMS. Some quando salvo.
+ */
+let boasVindas = null; // mantém o que foi digitado entre os renders do relógio
+function cardBoasVindas() {
+  if (boasVindas) return boasVindas;
+  const card = el('form', 'card boas-vindas');
+  card.innerHTML = `
+    <h3>Vamos começar 💛</h3>
+    <p class="muted small">Com a data de nascimento o app ajusta a soneca, o Guia da fase e as curvas de crescimento.</p>
+    <label class="field"><span>Nome do bebê</span><input type="text" name="nome" autocomplete="off" placeholder="Bebê"></label>
+    <label class="field"><span>Nascimento</span><input type="date" name="nasc" required></label>
+    <div class="field"><span>Sexo</span>
+      <div class="seg" role="radiogroup" aria-label="Sexo">
+        <label class="seg-opt"><input type="radio" name="sexo" value="female"><span>Menina</span></label>
+        <label class="seg-opt"><input type="radio" name="sexo" value="male"><span>Menino</span></label>
+      </div></div>
+    <button class="btn btn-primary block" type="submit">Salvar</button>
+    <p class="muted small">Vai usar em dois celulares? Depois ligue a sincronização em Ajustes (⚙️).</p>`;
+  card.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const dados = new FormData(card);
+    if (!dados.get('nasc')) { toast('Falta a data de nascimento'); return; }
+    state.baby.name = String(dados.get('nome') || '').trim() || state.baby.name;
+    state.baby.birth = dados.get('nasc');
+    if (dados.get('sexo')) state.baby.sex = dados.get('sexo');
+    boasVindas = null;
+    S.save();
+    toast('Pronto! Agora é só registrar');
+  });
+  boasVindas = card;
+  return card;
+}
+
 /** Alertas (remédio, vacina…) só aparecem no Início quando vencem nas próximas 2h. */
 const ALERTA_ANTECEDENCIA = 2 * MS_HOUR;
 
 function renderAgora() {
   renderHero($('#hero'));
+
+  // Boas-vindas fica fora do card que o relógio redesenha a cada segundo (senão
+  // o seletor de data do iPhone fecharia sozinho enquanto a pessoa escolhe).
+  const bv = $('#boasVindas');
+  if (!state.baby.birth && !bv.firstChild) bv.append(cardBoasVindas());
+  if (state.baby.birth && bv.firstChild) bv.innerHTML = '';
 
   const cards = $('#nextCards');
   cards.innerHTML = '';
@@ -998,25 +1046,47 @@ function ladosDaMamada(side, min, ev = null) {
 }
 
 /** Registrar (ev = null) ou editar uma mamada já concluída. */
+/**
+ * Atalhos de toque para um campo de data/hora ("agora", "há 15 min"...) ou de
+ * número ("10 min", "15 min"...). O campo continua lá para o ajuste fino.
+ */
+function atalhos(campo, opcoes, aoMudar = null) {
+  const linha = el('div', 'atalhos');
+  opcoes.forEach(([rotulo, valor]) => {
+    const b = el('button', 'atalho', rotulo);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      campo.value = typeof valor === 'function' ? valor() : valor;
+      campo.dispatchEvent(new Event('input', { bubbles: true }));
+      linha.querySelectorAll('.atalho').forEach((x) => x.classList.toggle('is-on', x === b));
+      if (aoMudar) aoMudar();
+    });
+    linha.append(b);
+  });
+  campo.closest('.field').append(linha);
+}
+const haMin = (min) => () => toLocalInput(Date.now() - min * MS_MIN);
+
 function sheetMamada(ev = null) {
   const inicio = ev ? ev.at : Date.now() - 30 * MS_MIN;
   const minAtual = ev
     ? ev.durationMin || Math.max(1, Math.round(((ev.endAt || ev.at) - ev.at) / MS_MIN))
     : 20;
-  const ladoAtual = ev ? ladoDaMamada(ev) : '';
+  const ladoAtual = ev ? ladoDaMamada(ev) : (S.nextSide() || 'E');
   const opcoes = [['E', 'Esquerdo'], ['D', 'Direito'], ['ambos', 'Os dois'], ['mamadeira', 'Mamadeira']]
-    .map(([v, rotulo]) => `<option value="${v}"${v === ladoAtual ? ' selected' : ''}>${rotulo}</option>`)
+    .map(([v, rotulo]) => `<label class="seg-opt"><input type="radio" name="side" value="${v}"${v === ladoAtual ? ' checked' : ''}><span>${rotulo}</span></label>`)
     .join('');
+  const mostraRelact = (ev && ev.relactation) || S.usouRelactacao();
   const form = el('form');
   form.innerHTML = `
     <label class="field"><span>Começou às</span>
       <input type="datetime-local" name="at" value="${toLocalInput(inicio)}" required></label>
     <label class="field"><span>Duração (minutos)</span>
       <input type="number" name="min" value="${minAtual}" min="1" max="240" inputmode="numeric" required></label>
-    <label class="field"><span>Lado</span>
-      <select name="side">${opcoes}</select></label>
-    <label class="switch"><span>Relactação</span>
-      <input type="checkbox" name="relactation"${ev && ev.relactation ? ' checked' : ''}></label>
+    <div class="field"><span>Lado</span>
+      <div class="seg seg-4" role="radiogroup" aria-label="Lado">${opcoes}</div></div>
+    ${mostraRelact ? `<label class="switch"><span>Relactação</span>
+      <input type="checkbox" name="relactation"${ev && ev.relactation ? ' checked' : ''}></label>` : ''}
     <button class="btn btn-primary block" type="submit">Salvar mamada</button>
     ${ev ? '<button class="btn btn-ghost block" type="button" id="mamadaDel">Apagar registro</button>' : ''}`;
   form.addEventListener('submit', (e) => {
@@ -1039,6 +1109,10 @@ function sheetMamada(ev = null) {
   if (del) del.addEventListener('click', () => {
     apagarRegistro(ev);
   });
+  if (!ev) {
+    atalhos(form.at, [['há 15 min', haMin(15)], ['há 30 min', haMin(30)], ['há 1h', haMin(60)], ['há 2h', haMin(120)]]);
+    atalhos(form.min, [['10 min', 10], ['15 min', 15], ['20 min', 20], ['30 min', 30]]);
+  }
   openSheet(ev ? 'Editar mamada' : 'Registrar mamada passada', form);
 }
 
@@ -1083,6 +1157,10 @@ function sheetSono(ev = null) {
   if (del) del.addEventListener('click', () => {
     apagarRegistro(ev);
   });
+  if (!ev) {
+    atalhos(form.at, [['há 1h', haMin(60)], ['há 2h', haMin(120)], ['há 3h', haMin(180)]]);
+    atalhos(form.end, [['agora', haMin(0)], ['há 15 min', haMin(15)], ['há 30 min', haMin(30)]]);
+  }
   openSheet(ev ? 'Editar sono' : 'Registrar sono passado', form);
 }
 
@@ -1398,7 +1476,6 @@ function refDia() {
 }
 
 function renderDiario() {
-  renderResumo($('#dayGrid'), S.daySummary());
   renderChart7d($('#chartSono'), CHARTS_7D.sono);
   renderChart7d($('#chartXixi'), CHARTS_7D.xixi);
   renderChart7d($('#chartCoco'), CHARTS_7D.coco);
@@ -1654,6 +1731,20 @@ function cardIdade(dias, fase, faseHoje) {
   card.append(cabeca);
   card.append(el('p', 'guia-resumo', fase.resumo));
 
+  // Leitura de 10 segundos: um ponto de cada uma das três primeiras áreas.
+  const pontos = GUIA.CATEGORIAS.map((c) => (fase.blocos[c.id] || [])[0]).filter(Boolean).slice(0, 3);
+  if (pontos.length) {
+    card.append(el('b', 'guia-sub', espiando ? 'Nessa fase, em resumo' : 'Esta semana, em resumo'));
+    card.append(listaGuia(pontos));
+  }
+  const ajuda = el('button', 'btn btn-ghost block guia-ajuda', '🩺 Quando procurar ajuda');
+  ajuda.type = 'button';
+  ajuda.addEventListener('click', () => {
+    const alvo = document.querySelector('#view-evolucao .guia-alerta');
+    if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  card.append(ajuda);
+
   if (espiando) {
     const voltar = el('button', 'btn btn-ghost block', 'Voltar para a fase de hoje');
     voltar.type = 'button';
@@ -1735,7 +1826,7 @@ function cardsCategorias(fase) {
     const itens = fase.blocos[cat.id] || [];
     if (!itens.length) return;
     const acc = el('details', 'guia-acc');
-    acc.open = i === 0;
+    acc.open = false; // o resumo do topo já traz o principal; aqui é para quem quer mais
     const sum = document.createElement('summary');
     sum.append(el('span', `guia-ic ${cat.tint}`, cat.emoji));
     const txt = el('div', 'guia-card-txt');
@@ -1926,6 +2017,9 @@ function renderAtividades() {
     acc.append(sum, playerMusica(m), letra);
     lista.append(acc);
   });
+  // De noite (19h às 6h) a lista já abre nas músicas de dormir.
+  const h = new Date().getHours();
+  filtrarMusicas(h >= 19 || h < 6 ? 'dormir' : null);
   filtrarMusicas(null);
 }
 
@@ -2041,8 +2135,9 @@ function renderEvolucaoRotina(container) {
   ];
 
   const card = el('div', 'card');
-  card.append(el('div', 'sleepbar-top', '<span>Rotina · média dos últimos 7 dias</span>'));
+  card.append(el('div', 'sleepbar-top', '<span>Média dos últimos 7 dias</span>'));
   let semMeta = false;
+  const abaixo = [];
   linhas.forEach(([emoji, rotulo, valor, ref, fmt]) => {
     const linha = el('div', 'evo-line');
     linha.append(el('span', null, `${emoji} ${rotulo}`));
@@ -2053,6 +2148,7 @@ function renderEvolucaoRotina(container) {
     } else {
       const alvo = ref.max ? `${fmt(ref.min)}–${fmt(ref.max)}` : `mín. ${fmt(ref.min)}`;
       const ok = valor >= ref.min - 0.05 && (!ref.max || valor <= ref.max + 0.05);
+      if (valor < ref.min - 0.05) abaixo.push(rotulo);
       linha.append(el('span', `chip-faixa is-${ok ? 'esperado' : 'atencao'}`, alvo));
       // Barrinha: quanto da meta o dia médio alcança (a marca é o mínimo/faixa).
       const teto = Math.max(valor, ref.max ? ref.max * 1.15 : ref.min * 1.6) || 1;
@@ -2071,6 +2167,17 @@ function renderEvolucaoRotina(container) {
   if (semMeta) {
     card.append(el('p', 'muted small', 'Depois das primeiras semanas, a frequência de cocô '
       + 'varia demais entre bebês saudáveis para virar meta.'));
+  }
+  // Âmbar sem explicação só preocupa: diga o que costuma ser e quando ligar.
+  if (abaixo.includes('Xixis por dia')) {
+    card.append(el('p', 'evo-dica', 'Xixis abaixo da referência. Se as fraldas estão pesadas e '
+      + `${gen('ele', 'ela')} mama bem, costuma ser só registro incompleto. Fralda seca por 6 horas ou mais, `
+      + 'boca seca ou moleza: fale com o pediatra.'));
+  }
+  if (abaixo.includes('Sono por dia')) {
+    card.append(el('p', 'evo-dica', 'Sono abaixo da referência. A faixa é uma média e muitos bebês '
+      + 'saudáveis dormem menos; confira se as sonecas curtas estão sendo registradas. Se '
+      + `${gen('ele parece irritado', 'ela parece irritada')} demais ou difícil de acalmar, comente na próxima consulta.`));
   }
   container.append(card);
 }
@@ -2145,7 +2252,7 @@ function sheetAgenda() {
   } else {
     linhas.forEach((l) => {
       const linha = el('div', 'agenda-line');
-      linha.append(el('b', null, fmtTime(l.at)), el('span', null, `${l.emoji} ${l.text}`));
+      linha.append(el('b', null, `~${fmtTime(l.at)}`), el('span', null, `${l.emoji} ${l.text}`));
       if (new Date(l.at).getDate() !== new Date().getDate()) {
         linha.append(el('span', 'muted small', fmtDate(l.at)));
       }
@@ -2156,7 +2263,8 @@ function sheetAgenda() {
       copiar(linhas.map((l) => `${fmtTime(l.at)} ${l.text}`).join('\n'));
     });
     wrap.append(copiarBtn);
-    wrap.append(el('p', 'muted small', 'Dica: use esta lista para conferir ou recriar os alarmes do celular.'));
+    wrap.append(el('p', 'muted small', 'São estimativas pelo padrão do bebê e mudam a cada registro. '
+      + 'Com as notificações ativas (aba Alertas), o celular avisa 10 min antes sozinho.'));
   }
   openSheet('Próximas 24 horas', wrap);
 }
@@ -2238,7 +2346,7 @@ function baixarBackup() {
 function render() {
   const nome = state.baby.name?.trim();
   const idade = fmtAge(state.baby.birth);
-  $('#topSub').textContent = [nome, idade].filter(Boolean).join(' · ') || 'Toque em Ajustes para dar um nome 💛';
+  $('#topSub').textContent = [nome, idade].filter(Boolean).join(' · ') || 'Rotina do bebê';
 
   if (viewAtual === 'agora') renderAgora();
   else if (viewAtual === 'remedios') renderRemedios();
@@ -2328,33 +2436,57 @@ function ligarEventosSync() {
 
 let pushLigado = false;
 
+/**
+ * Card de notificações conforme o estado real: ativas, desligadas, bloqueadas no
+ * iPhone, sem sincronização ou fora do app da Tela de Início. Bloqueadas não
+ * mostram mais o botão "Ativar" (que não fazia nada) nem caixas marcadas.
+ */
 async function renderPush() {
   const sup = PUSH.suporte();
   const status = $('#pushStatus');
+  const card = $('#pushCard');
+  const marcar = (estado, texto) => {
+    card.dataset.estado = estado;
+    status.textContent = texto;
+    const travar = ['bloqueado', 'ios', 'sem-suporte'].includes(estado);
+    $$('#pushTipos input').forEach((i) => { i.disabled = travar; });
+    $('#pushTipos').classList.toggle('is-off', travar);
+    $('#pushBloqueado').hidden = estado !== 'bloqueado';
+  };
   $('#pushIOS').hidden = sup !== 'ios-instalar';
   $('#pushBotoes').hidden = sup !== 'ok';
-  if (sup === 'ios-instalar') { status.textContent = 'Indisponível fora do app da Tela de Início.'; return; }
-  if (sup === 'sem-suporte') { status.textContent = 'Este navegador não suporta notificações.'; return; }
+  if (sup === 'ios-instalar') { marcar('ios', 'Só funcionam com o app aberto pelo ícone da Tela de Início.'); return; }
+  if (sup === 'sem-suporte') { marcar('sem-suporte', 'Este navegador não suporta notificações.'); return; }
   PUSH.prepararChave();
   pushLigado = await PUSH.ativo();
-  $('#pushToggle').textContent = pushLigado ? 'Desativar neste aparelho' : 'Ativar notificações';
-  $('#pushToggle').className = pushLigado ? 'btn btn-ghost' : 'btn btn-primary';
+  const toggle = $('#pushToggle');
   $('#pushTest').hidden = !pushLigado;
   if (PUSH.permissao() === 'denied') {
-    status.textContent = 'Bloqueadas. Libere nos ajustes do celular (Notificações → Rotina) e volte aqui.';
+    toggle.textContent = 'Verificar de novo';
+    toggle.className = 'btn btn-ghost';
+    toggle.dataset.acao = 'verificar';
+    marcar('bloqueado', 'Bloqueadas no iPhone. Siga os passos abaixo para liberar.');
+    return;
+  }
+  toggle.dataset.acao = pushLigado ? 'desligar' : 'ligar';
+  toggle.textContent = pushLigado ? 'Desativar neste aparelho' : 'Ativar notificações';
+  toggle.className = pushLigado ? 'btn btn-ghost' : 'btn btn-primary';
+  if (!SYNC.isEnabled()) {
+    marcar('sem-sync', 'Ligue a sincronização em Ajustes (⚙️): os avisos saem dela.');
   } else if (pushLigado) {
-    status.textContent = SYNC.isEnabled()
-      ? 'Ativas neste aparelho: os avisos marcados abaixo chegam mesmo com o app fechado.'
-      : 'Ativas, mas a sincronização está desligada: ligue-a para os avisos saírem.';
+    marcar('ativo', 'Ativas neste aparelho: os avisos marcados chegam mesmo com o app fechado.');
   } else {
-    status.textContent = SYNC.isEnabled()
-      ? 'Desligadas neste aparelho.'
-      : 'Ligue a sincronização em Ajustes (⚙️) e depois ative as notificações aqui.';
+    marcar('desligado', 'Desligadas neste aparelho.');
   }
 }
 
 function ligarEventosPush() {
   $('#pushToggle').addEventListener('click', async (e) => {
+    if (e.target.dataset.acao === 'verificar') {
+      await renderPush();
+      toast(PUSH.permissao() === 'denied' ? 'Ainda bloqueadas nos ajustes do iPhone' : 'Liberadas! Agora é só ativar');
+      return;
+    }
     e.target.disabled = true;
     try {
       if (pushLigado) {
@@ -2423,6 +2555,7 @@ function renovarPush() {
 function ligarEventos() {
   $$('.tab').forEach((tab) => tab.addEventListener('click', () => { vibrar(); irPara(tab.dataset.view); }));
   $('#btnAjustes').addEventListener('click', () => { vibrar(); irPara('ajustes'); });
+  $('#btnVoltar').addEventListener('click', () => { vibrar(); irPara(viewAntesAjustes); });
   $$('.subtab').forEach((b) => b.addEventListener('click', () => {
     if (evoAba === b.dataset.evo) return;
     vibrar();
