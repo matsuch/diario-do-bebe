@@ -34,17 +34,12 @@
     <div id="hero" class="hero"></div>
     <div id="nextCards" class="stack"></div>
 
-    <h2 class="section-title">Registrar rápido</h2>
-    <div class="quick-grid">
-      <button class="quick" data-quick="mamada"><span>🍼</span>Mamada</button>
-      <button class="quick" data-quick="xixi"><span>💧</span>Xixi</button>
-      <button class="quick" data-quick="cocô"><span>💩</span>Cocô</button>
-      <button class="quick" data-quick="arroto"><span>💨</span><em id="quickArrotoLabel">Arroto</em></button>
-      <button class="quick" data-quick="sono"><span>😴</span><em id="quickSonoLabel">Dormiu</em></button>
-    </div>
-    <div class="row-2">
+    <!-- Mamada, fralda e sono ficam na barra fixa acima das abas (#dock), na
+         altura do polegar. Aqui ficam só os registros menos frequentes. -->
+    <div class="row-3">
       <button class="btn btn-ghost" id="btnFeedManual" type="button">Mamada passada</button>
       <button class="btn btn-ghost" id="btnSleepManual" type="button">Sono passado</button>
+      <button class="btn btn-ghost" id="btnArroto" type="button">Arroto</button>
     </div>
 
     <h2 class="section-title">Registros</h2>
@@ -218,6 +213,14 @@
   </section>
 </main>
 
+<!-- Registro rápido, fixo na altura do polegar (só no Início). Durante a mamada
+     ou a soneca, o botão vira "Finalizar" / "Acordou" com o tempo correndo. -->
+<div class="dock" id="dock" role="group" aria-label="Registrar">
+  <button class="quick dock-btn" data-quick="mamada" type="button"><span aria-hidden="true">🍼</span><b id="quickMamadaLabel">Mamada</b><small id="quickMamadaSub" hidden></small></button>
+  <button class="quick dock-btn" data-quick="fralda" type="button"><span aria-hidden="true">💧</span><b>Fralda</b></button>
+  <button class="quick dock-btn" data-quick="sono" type="button"><span aria-hidden="true" id="quickSonoIcon">😴</span><b id="quickSonoLabel">Dormiu</b><small id="quickSonoSub" hidden></small></button>
+</div>
+
 <nav class="tabbar">
   <button class="tab is-active" data-view="agora"><span>🏠</span>Início</button>
   <button class="tab" data-view="atividades"><span>🧸</span>Atividades</button>
@@ -235,7 +238,7 @@
   </div>
 </div>
 
-<div class="toast" id="toast" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button class="toast-acao" id="toastAcao" type="button" hidden></button></div>
 
 <script type="module" src="./assets/js/app.js"></script>
 </body>

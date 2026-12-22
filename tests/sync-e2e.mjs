@@ -96,12 +96,12 @@ try {
 
   // A registra um xixi -> B recebe
   await A.click('.tab[data-view="agora"]');
-  await A.click('.quick[data-quick="xixi"]');
+  await A.click('#dock [data-quick="fralda"]'); await A.click('#sheetBody .fralda-opt[data-kind="xixi"]');
   await propagar(A, B, async () => (await contarTipo(B, 'diaper')) >= 1, 'B não recebeu o xixi de A');
 
   // B registra um cocô -> A fica com as duas fraldas
   await B.click('.tab[data-view="agora"]');
-  await B.click('.quick[data-quick="cocô"]');
+  await B.click('#dock [data-quick="fralda"]'); await B.click('#sheetBody .fralda-opt[data-kind="cocô"]');
   await propagar(B, A, async () => (await contarTipo(A, 'diaper')) >= 2, 'A não recebeu o cocô de B');
 
   // A soneca que A começou tem que aparecer em B ANTES de virar registro:
@@ -117,14 +117,14 @@ try {
     const emB = await sonoAtivo(B);
     if (emB.by !== 'Mamãe') falhas.push(`B deveria saber quem começou a soneca (veio "${emB.by}")`);
     await B.click('.tab[data-view="agora"]'); // volta para a Home, que é onde o card aparece
-    const textoB = await B.textContent('#nextCards');
-    if (!/por Mamãe/.test(textoB || '')) falhas.push('o card do sono em B deveria dizer quem começou');
+    const textoB = await B.textContent('#hero'); // o sono em andamento mora no centro do relógio
+    if (!/por Mamãe/.test(textoB || '')) falhas.push('o relógio em B deveria dizer quem começou o sono');
   }
 
   // A corrige o início da soneca em andamento (antecipa): o cronômetro de B
   // tem que passar a contar do novo início, sem a soneca ter encerrado.
   await A.click('.tab[data-view="agora"]'); // o propagar deixou A nos Ajustes
-  await A.click('#timeline .item.is-live .item-edit');
+  await A.click('#timeline .item.is-live');
   const inicioNovo = await A.evaluate(() => {
     const d = new Date(Date.now() - 42 * 60000);
     const p2 = (n) => String(n).padStart(2, '0');
@@ -152,7 +152,7 @@ try {
     if (decorridos[1] < 41 || decorridos[1] > 43) {
       falhas.push(`B deveria estar contando ~42min depois da correção (contou ${decorridos[1]})`);
     }
-    const textoB = await B.textContent('#nextCards');
+    const textoB = await B.textContent('#hero'); // o sono em andamento mora no centro do relógio
     if (!/0:4[12]/.test(textoB || '')) falhas.push(`o cronômetro na tela de B não acompanhou a correção: "${textoB}"`);
   }
 

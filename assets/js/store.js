@@ -136,6 +136,16 @@ export function removeEvent(id) {
   save();
 }
 
+/** Desfaz um "apagar" (o registro volta; o updatedAt novo vence no sync). */
+export function restoreEvent(id) {
+  const ev = state.events.find((e) => e.id === id);
+  if (!ev || !ev.deleted) return;
+  ev.deleted = false;
+  ev.updatedAt = Date.now();
+  ev._dirty = true;
+  save();
+}
+
 export function updateEvent(id, patch) {
   const ev = state.events.find((e) => e.id === id);
   if (!ev) return null;
@@ -389,10 +399,31 @@ export function applyRemoteActive(tipo, dados) {
 }
 
 /** Descarta um cronômetro em andamento sem registrar nada. */
+const CHAVE_ANDAMENTO = { feed: 'activeFeed', sleep: 'activeSleep', burp: 'activeBurp' };
+
+/** Cancela o cronômetro e devolve uma cópia dele, para o "Desfazer". */
 export function cancelOngoing(tipo) {
+  const chave = CHAVE_ANDAMENTO[tipo];
+  const copia = chave && state[chave] ? JSON.parse(JSON.stringify(state[chave])) : null;
   if (tipo === 'feed') cancelFeed();
   else if (tipo === 'sleep') cancelSleep();
   else if (tipo === 'burp') cancelBurp();
+  return copia;
+}
+
+/** Volta um cronômetro cancelado há pouco (só se nenhum outro do mesmo tipo começou). */
+export function restoreOngoing(tipo, copia) {
+  const chave = CHAVE_ANDAMENTO[tipo];
+  if (!chave || !copia || state[chave]) return false;
+  state[chave] = copia;
+  save();
+  return true;
+}
+
+/** A relactação foi usada nos últimos `dias`? (senão o interruptor some da mamada) */
+export function usouRelactacao(dias = 14, ref = Date.now()) {
+  const desde = ref - dias * 24 * MS_HOUR;
+  return state.events.some((e) => e.type === 'feed' && !e.deleted && e.relactation && e.at >= desde);
 }
 
 /* ------------------------------------------------------------------ sono: janelas e recomendações

@@ -31,12 +31,50 @@ let burpAvisado = false; // já avisou que a meta de arroto foi atingida?
 
 /* ================================================================ utilidades */
 
-function toast(msg) {
-  const el = $('#toast');
-  el.textContent = msg;
-  el.hidden = false;
+/**
+ * Aviso curto no rodapé. Com `desfazer`, ganha um botão "Desfazer" e fica um
+ * pouco mais na tela — é ele que substitui o "Tem certeza?" ao apagar.
+ */
+function toast(msg, desfazer = null) {
+  const caixa = $('#toast');
+  const botao = $('#toastAcao');
+  $('#toastMsg').textContent = msg;
+  botao.hidden = !desfazer;
+  botao.onclick = null;
+  if (desfazer) {
+    botao.textContent = 'Desfazer';
+    botao.onclick = () => {
+      caixa.hidden = true;
+      clearTimeout(toast.t);
+      desfazer();
+      vibrar();
+    };
+  }
+  caixa.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => { el.hidden = true; }, 2600);
+  toast.t = setTimeout(() => { caixa.hidden = true; }, desfazer ? 5000 : 2600);
+}
+
+/** Apaga um registro já salvo, com "Desfazer" no aviso (sem caixa de confirmação). */
+function apagarRegistro(ev, msg = 'Registro apagado') {
+  S.removeEvent(ev.id);
+  closeSheet();
+  toast(msg, () => S.restoreEvent(ev.id));
+}
+
+/** Cancela um cronômetro em andamento, também com "Desfazer". */
+function cancelarAndamento(tipo, msg = 'Cronômetro cancelado') {
+  const copia = S.cancelOngoing(tipo);
+  if (tipo === 'burp') burpAvisado = false;
+  closeSheet();
+  toast(msg, () => {
+    if (!S.restoreOngoing(tipo, copia)) toast('Outro cronômetro já começou; não deu para desfazer');
+  });
+}
+
+/** "acordado"/"acordada" conforme o sexo informado nos Ajustes. */
+function gen(masc, fem) {
+  return state.baby.sex === 'female' ? fem : masc;
 }
 
 function el(tag, className, html) {
@@ -101,6 +139,9 @@ function irPara(view) {
   $$('.tab').forEach((t) => t.classList.toggle('is-active', t.dataset.view === view));
   // Ajustes saiu da tabbar e virou a engrenagem do topo: ela é quem marca a view.
   $('#btnAjustes').classList.toggle('is-on', view === 'ajustes');
+  // A barra de registro só aparece no Início.
+  $('#dock').hidden = view !== 'agora';
+  document.body.classList.toggle('com-dock', view === 'agora');
   $('#topTitle').textContent = TITULOS[view];
   window.scrollTo({ top: 0 });
   render();
@@ -109,16 +150,24 @@ function irPara(view) {
 
 /* ================================================================ AGORA */
 
-function cartaoProximo({ emoji, titulo, sub, at, onClick }) {
-  const card = el('button', 'next');
-  const info = countdown(at);
-  if (info.state !== 'ok') card.classList.add(info.state === 'late' ? 'is-late' : 'is-due');
-  card.append(el('div', 'emoji', emoji));
-  const corpo = el('div', 'next-body');
-  corpo.append(el('div', 'next-title', titulo), el('div', 'next-sub', sub));
-  card.append(corpo, el('div', 'next-when', info.label));
-  card.addEventListener('click', onClick);
-  return card;
+/**
+ * Linha do card "Próximos" (mamada, soneca, alerta): o que é, uma frase em
+ * português simples e, à direita, o horário com a contagem. Só informa: as
+ * ações moram na barra de registro, para um toque sem querer não iniciar nada.
+ */
+function linhaProxima({ emoji, tint, titulo, sub, at, quando, estado = '', onClick = null }) {
+  const linha = el(onClick ? 'button' : 'div', `prox${estado ? ` ${estado}` : ''}`);
+  if (onClick) { linha.type = 'button'; linha.addEventListener('click', onClick); }
+  linha.append(el('div', `chip tint-${tint}`, emoji));
+  const corpo = el('div', 'prox-b');
+  corpo.append(el('b', null, titulo), el('span', null, sub));
+  linha.append(corpo);
+  const direita = el('div', 'prox-when');
+  const info = at ? countdown(at) : null;
+  direita.append(el('b', null, quando ?? (at ? `~${fmtTime(at)}` : '')));
+  if (info) direita.append(el('span', null, info.label));
+  linha.append(direita);
+  return linha;
 }
 
 /** Card com o cronômetro de arroto, no topo do Agora enquanto está ativo. */
@@ -136,20 +185,18 @@ function cardArroto() {
   card.append(el('p', atingiu ? 'burp-meta is-done' : 'burp-meta',
     atingiu ? '✅ Meta de 20 min atingida' : `Faltam ${fmtMin(BURP_TARGET_MIN - min)}`));
 
-  const linha = el('div', 'row-2');
-  const fim = el('button', 'btn btn-primary', 'Finalizar arroto');
+  const fim = el('button', 'btn btn-primary block', 'Finalizar arroto');
+  fim.type = 'button';
   fim.addEventListener('click', () => {
     const ev = S.finishBurp();
     burpAvisado = false;
     vibrar();
     if (ev) toast(`Arroto de ${fmtMin(ev.durationMin)} registrado`);
   });
-  const cancelar = el('button', 'btn btn-ghost', 'Cancelar');
-  cancelar.addEventListener('click', () => {
-    if (confirm('Cancelar este arroto sem registrar?')) { S.cancelBurp(); burpAvisado = false; }
-  });
-  linha.append(fim, cancelar);
-  card.append(linha);
+  const cancelar = el('button', 'link-btn', 'Cancelar arroto');
+  cancelar.type = 'button';
+  cancelar.addEventListener('click', () => cancelarAndamento('burp', 'Arroto cancelado'));
+  card.append(fim, cancelar);
   return card;
 }
 
@@ -159,45 +206,51 @@ function fmtHM(ms) {
   return `${Math.floor(totalMin / 60)}:${pad(totalMin % 60)}`;
 }
 
-/** Card com o cronômetro de sono (quando o bebê está dormindo). */
-function cardSonoAtivo() {
-  const s = state.activeSleep;
-  const card = el('div', 'card timer-card sono-card');
-  card.append(el('p', 'muted', juntar(`😴 Dormindo desde ${fmtTime(s.startAt)}`, autorAndamento(s))));
-  card.append(el('div', 'timer', fmtHM(Date.now() - s.startAt)));
-  const btn = el('button', 'btn btn-primary block', 'Acordou');
-  btn.addEventListener('click', () => {
-    const ev = S.toggleSleep();
-    vibrar();
-    if (ev) toast(`Acordou · dormiu ${fmtMin((ev.endAt - ev.at) / MS_MIN)}`);
-  });
-  card.append(btn);
-  return card;
+/** Cronômetro da mamada: MM:SS na primeira hora, depois H:MM:SS. */
+function fmtCrono(ms) {
+  const seg = Math.floor(ms / 1000);
+  const h = Math.floor(seg / 3600);
+  const m = Math.floor(seg / 60) % 60;
+  return h ? `${h}:${pad(m)}:${pad(seg % 60)}` : `${pad(m)}:${pad(seg % 60)}`;
 }
 
-/** Começa uma mamada aqui mesmo na Home (lado sugerido; dá para trocar no card). */
+/** Começa uma mamada aqui mesmo na Home, já no lado sugerido (o oposto da última). */
 function iniciarMamada() {
-  if (!state.activeFeed) S.startFeed(S.nextSide() || 'E');
+  if (state.activeFeed) return;
+  const sugerido = S.nextSide();
+  S.startFeed(sugerido || 'E');
   vibrar();
-  toast('Mamada iniciada — finalize quando terminar');
+  // O cronômetro e os lados ficam no topo: sobe a tela até eles.
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  toast(sugerido ? `Mamada iniciada no lado ${SIDE_LABEL[sugerido]}` : 'Mamada iniciada');
 }
 
-/** Card com o cronômetro da mamada (quando está mamando): trocar de lado, relactação, finalizar. */
+/** Encerra a mamada em andamento (botão da barra de registro). */
+function finalizarMamada() {
+  const ev = S.finishFeed();
+  vibrar();
+  if (ev) toast(`Mamada de ${fmtMin(ev.durationMin)} registrada`);
+}
+
+/**
+ * Card da mamada em andamento: o cronômetro está no centro do relógio e o
+ * "Finalizar" na barra de registro; aqui ficam os lados (com o tempo de cada
+ * um), a relactação (só se foi usada nas últimas 2 semanas) e o cancelar.
+ */
 function cardMamadaAtiva() {
   const f = state.activeFeed;
-  const total = Date.now() - f.startAt;
   const minPorLado = {};
   f.segments.forEach((s) => { minPorLado[s.side] = (minPorLado[s.side] || 0) + s.ms; });
   minPorLado[f.side] = (minPorLado[f.side] || 0) + (Date.now() - f.segStart);
 
-  const card = el('div', 'card timer-card');
-  card.append(el('p', 'muted', juntar(`🍼 Mamando desde ${fmtTime(f.startAt)}`, `lado ${SIDE_LABEL[f.side]}`, autorAndamento(f))));
-  card.append(el('div', 'timer', `${pad(Math.floor(total / MS_MIN))}:${pad(Math.floor(total / 1000) % 60)}`));
+  const card = el('div', 'card timer-card feed-card');
+  card.append(el('p', 'muted small', juntar('Toque no lado em que está mamando', autorAndamento(f))));
 
   const lados = el('div', 'side-row');
   ['E', 'D'].forEach((side) => {
     const b = el('button', `side-btn${f.side === side ? ' is-active' : ''}`);
     b.type = 'button'; b.dataset.side = side;
+    b.setAttribute('aria-pressed', f.side === side ? 'true' : 'false');
     const min = minPorLado[side] ? Math.round(minPorLado[side] / MS_MIN) : 0;
     b.innerHTML = `${side === 'E' ? 'Esquerdo' : 'Direito'}<span class="side-min">${min} min</span>`;
     b.addEventListener('click', () => { vibrar(); S.switchSide(side); });
@@ -205,25 +258,18 @@ function cardMamadaAtiva() {
   });
   card.append(lados);
 
-  const sw = el('label', 'switch');
-  const chk = el('input'); chk.type = 'checkbox'; chk.checked = !!f.relactation;
-  chk.addEventListener('change', () => S.setFeedRelactation(chk.checked));
-  sw.append(el('span', null, 'Relactação'), chk);
-  card.append(sw);
+  if (f.relactation || S.usouRelactacao()) {
+    const sw = el('label', 'switch');
+    const chk = el('input'); chk.type = 'checkbox'; chk.checked = !!f.relactation;
+    chk.addEventListener('change', () => S.setFeedRelactation(chk.checked));
+    sw.append(el('span', null, 'Relactação'), chk);
+    card.append(sw);
+  }
 
-  const linha = el('div', 'row-2');
-  const fim = el('button', 'btn btn-primary', 'Finalizar mamada');
-  fim.addEventListener('click', () => {
-    const ev = S.finishFeed();
-    vibrar();
-    if (ev) toast(`Mamada de ${fmtMin(ev.durationMin)} registrada`);
-  });
-  const cancelar = el('button', 'btn btn-ghost', 'Cancelar');
-  cancelar.addEventListener('click', () => {
-    if (confirm('Cancelar esta mamada sem registrar?')) S.cancelFeed();
-  });
-  linha.append(fim, cancelar);
-  card.append(linha);
+  const cancelar = el('button', 'link-btn', 'Cancelar mamada');
+  cancelar.type = 'button';
+  cancelar.addEventListener('click', () => cancelarAndamento('feed', 'Mamada cancelada'));
+  card.append(cancelar);
   return card;
 }
 
@@ -235,49 +281,45 @@ function cardIrritacao() {
   card.append(el('div', 'emoji', r.level === 'alto' ? '😭' : '😣'));
   const corpo = el('div', 'next-body');
   corpo.append(
-    el('div', 'next-title', r.level === 'alto' ? 'Risco alto de choro' : 'Pode ficar irritado'),
+    el('div', 'next-title', r.level === 'alto' ? 'Risco alto de choro' : gen('Pode ficar irritado', 'Pode ficar irritada')),
     el('div', 'next-sub', r.motivos.join(' · ')),
   );
   card.append(corpo);
   return card;
 }
 
-/** Card de janela de sono / próxima soneca (quando acordado). Toque = iniciar sono. */
-function cardJanelaSono() {
+/** "1h10" / "45 min" para o texto da janela de sono. */
+function fmtJanela(min) {
+  if (min < 60) return `${Math.round(min)} min`;
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return m ? `${h}h${pad(m)}` : `${h}h`;
+}
+
+/** Linha da próxima soneca (quando acordado), em português simples. */
+function linhaSoneca() {
   const nap = S.nextNap();
   if (!nap) return null;
   const agora = Date.now();
-  const acordado = fmtGap(agora - nap.wake);
+  const acordado = `${gen('acordado', 'acordada')} há ${fmtGap(agora - nap.wake)}`;
   const w = nap.window;
-
-  let titulo; let sub; let quando; let estado = '';
+  const base = { emoji: '🌙', tint: 'sleep' };
   if (agora < nap.start) {
-    titulo = 'Próxima soneca';
-    sub = `acordado há ${acordado} · janela ${w.min}–${w.max}min${w.personal ? ` (padrão ${w.escopo === 'horario' ? `das ~${horaRedonda(w.hora)}` : w.escopo === 'periodo' ? `da ${w.periodo}` : 'recente'})` : ''}`;
-    quando = `~${fmtTime(nap.start)}`;
-  } else if (agora < nap.end) {
-    titulo = 'Hora da soneca 🌙';
-    sub = `acordado há ${acordado} · janela até ${fmtTime(nap.end)}`;
-    quando = 'agora';
-    estado = 'is-due';
-  } else {
-    titulo = 'Passou da janela';
-    sub = `acordado há ${acordado} · pode estar cansado`;
-    quando = `+${fmtGap(agora - nap.end)}`;
-    estado = 'is-late';
+    return linhaProxima({
+      ...base, titulo: 'Próxima soneca', at: nap.start,
+      sub: `${acordado} · costuma aguentar ${fmtJanela(w.min)} a ${fmtJanela(w.max)} ${gen('acordado', 'acordada')}`,
+    });
   }
-
-  const card = el('button', `next ${estado}`);
-  card.append(el('div', 'emoji', '🌙'));
-  const corpo = el('div', 'next-body');
-  corpo.append(el('div', 'next-title', titulo), el('div', 'next-sub', sub));
-  card.append(corpo, el('div', 'next-when', quando));
-  card.addEventListener('click', () => {
-    S.toggleSleep();
-    vibrar();
-    toast('Sono iniciado — toque em Acordou quando acordar');
+  if (agora < nap.end) {
+    return linhaProxima({
+      ...base, titulo: 'Hora da soneca', quando: 'agora', estado: 'is-due',
+      sub: `${acordado} · bom momento até ~${fmtTime(nap.end)}`,
+    });
+  }
+  return linhaProxima({
+    ...base, titulo: 'Passou da hora da soneca', quando: `+${fmtGap(agora - nap.end)}`, estado: 'is-late',
+    sub: `${acordado} · pode estar ${gen('cansado', 'cansada')}`,
   });
-  return card;
 }
 
 /** Barra "sono do dia vs. recomendado para a idade". */
@@ -306,8 +348,22 @@ function renderSleepBar(container, ref = new Date()) {
 
 /** O evento em destaque no centro do herói: o próximo mais relevante. */
 function heroFoco() {
-  if (state.activeFeed) return { label: 'Mamando agora', big: `desde ${fmtTime(state.activeFeed.startAt)}`, tone: 'lamp' };
-  if (state.activeSleep) return { label: 'Dormindo', big: fmtHM(Date.now() - state.activeSleep.startAt), tone: 'sleep', at: state.activeSleep.startAt };
+  // Em andamento, o centro do relógio É o cronômetro (sem repetir num card).
+  // `sub` troca a linha de baixo (o horário) por "desde 14:58 · por Ana".
+  const f = state.activeFeed;
+  if (f) {
+    return {
+      label: `Mamando · ${SIDE_LABEL[f.side] || ''}`.trim(), big: fmtCrono(Date.now() - f.startAt), tone: 'lamp',
+      sub: juntar(`desde ${fmtTime(f.startAt)}`, autorAndamento(f)),
+    };
+  }
+  const s = state.activeSleep;
+  if (s) {
+    return {
+      label: 'Dormindo', big: fmtHM(Date.now() - s.startAt), tone: 'sleep', at: s.startAt,
+      sub: juntar(`desde ${fmtTime(s.startAt)}`, autorAndamento(s)),
+    };
+  }
   const cand = [];
   const feed = S.feedTargetAt();
   if (feed) cand.push({ at: feed, label: 'Próxima mamada', tone: 'lamp' });
@@ -319,15 +375,6 @@ function heroFoco() {
   const info = countdown(c.at);
   const big = info.state === 'due' ? 'agora' : info.state === 'late' ? 'atrasada' : info.label;
   return { label: c.label, big, tone: c.tone, at: c.at };
-}
-
-function focusChip(emoji, tone, label, valor) {
-  const c = el('div', 'fchip');
-  c.append(el('div', `chip tint-${tone}`, emoji));
-  const corpo = el('div', 'fchip-b');
-  corpo.append(el('span', null, label), el('b', null, valor));
-  c.append(corpo);
-  return c;
 }
 
 /* ---------- Herói: timeline circular de 24h (SVG) ----------
@@ -598,10 +645,10 @@ function atualizarHero(container, { foco, inicio }) {
   }
   if (container.__tl) container.__tl.textContent = foco.label;
   if (container.__tb) container.__tb.textContent = foco.big;
-  if (container.__ts) container.__ts.textContent = foco.at ? fmtTime(foco.at) : '';
+  if (container.__ts) container.__ts.textContent = foco.sub ?? (foco.at ? fmtTime(foco.at) : '');
 }
 
-/** Herói da Home: timeline circular do dia + chips de foco. */
+/** Herói da Home: timeline circular do dia (o centro mostra o que vem ou o que está rodando). */
 function renderHero(container) {
   const foco = heroFoco();
   const [inicio, fim] = S.dayBounds();
@@ -625,76 +672,122 @@ function renderHero(container) {
   }
   atualizarHero(container, { foco, inicio });
 
-  // Chips de foco (baratos) — reconstruídos sempre, sem animação.
-  const antigo = container.querySelector('.focus-chips');
-  if (antigo) antigo.remove();
-  const chips = el('div', 'focus-chips');
+  // Leitura para o VoiceOver: o desenho em si não diz nada.
+  const feitas = feeds.length;
   const ultima = S.lastEvent('feed');
-  chips.append(focusChip('🍼', 'lamp', 'Última mamada', ultima ? fmtTime(ultima.at) : '—'));
-  if (state.activeSleep) chips.append(focusChip('😴', 'sleep', 'Dormindo há', fmtGap(Date.now() - state.activeSleep.startAt)));
-  else { const wake = S.lastWakeAt(); chips.append(focusChip('🌙', 'sleep', 'Acordado há', wake ? fmtGap(Date.now() - wake) : '—')); }
-  container.append(chips);
+  container.setAttribute('role', 'img');
+  container.setAttribute('aria-label', juntar(
+    `Hoje: ${feitas} mamada${feitas === 1 ? '' : 's'}`,
+    ultima ? `última às ${fmtTime(ultima.at)}` : '',
+    `${foco.label} ${foco.big}`,
+  ));
 }
 
-/** "20h" / "2h30" a partir de uma hora fracionária (arredonda para 30 min). */
-function horaRedonda(h) {
-  const meia = Math.round(h * 2) / 2;
-  const hh = Math.floor(meia) % 24;
-  return meia % 1 ? `${hh}h30` : `${hh}h`;
-}
-
-/** De onde vem a previsão da próxima mamada, conforme o modo dos Ajustes. */
+/** De onde vem a previsão da próxima mamada, em português simples. */
 function subProximaMamada() {
+  const ultima = S.lastEvent('feed');
+  const desde = ultima ? `última às ${fmtTime(ultima.endAt || ultima.at)}` : '';
   const cfg = fmtMin(state.settings.feedIntervalMin);
-  if (S.feedMode() === 'intervalo') return `intervalo fixo: ${cfg} após o fim da última`;
+  if (S.feedMode() === 'intervalo') return juntar(desde, `intervalo fixo de ${cfg}`);
   const p = S.feedPrediction();
-  if (!p || p.escopo === 'fixo') return `sem histórico ainda: a cada ${cfg}`;
+  if (!p || p.escopo === 'fixo') return juntar(desde, `a cada ${cfg} até ter histórico`);
   if (p.escopo === 'horario') {
-    const estado = p.dormindo ? ' quando ele dorme depois' : '';
-    return `padrão da mamada das ~${horaRedonda(p.hora)}${estado}: ~${fmtMin(p.min)}`;
+    const porque = p.dormindo ? 'como dormiu depois, ' : 'nesse horário ';
+    return juntar(desde, `${porque}costuma pedir em ~${fmtMin(p.min)}`);
   }
-  const de = { dia: 'do dia', noite: 'da noite', madrugada: 'da madrugada' }[p.periodo];
-  return `média ${de}: a cada ~${fmtMin(p.min)}`;
+  const de = { dia: 'de dia', noite: 'à noite', madrugada: 'de madrugada' }[p.periodo];
+  return juntar(desde, `${de} costuma pedir a cada ~${fmtMin(p.min)}`);
 }
+
+/** Alertas (remédio, vacina…) só aparecem no Início quando vencem nas próximas 2h. */
+const ALERTA_ANTECEDENCIA = 2 * MS_HOUR;
 
 function renderAgora() {
   renderHero($('#hero'));
 
   const cards = $('#nextCards');
   cards.innerHTML = '';
+  if (state.activeFeed) cards.append(cardMamadaAtiva());
   if (state.activeBurp) cards.append(cardArroto());
-  if (state.activeSleep) cards.append(cardSonoAtivo());
   const risco = cardIrritacao();
   if (risco) cards.append(risco);
-  const soneca = cardJanelaSono();
-  if (soneca) cards.append(soneca);
+
+  // "Próximos": um card só, uma linha por coisa (o que está rodando já está no relógio).
+  const linhas = [];
   const mamadaPrevista = S.feedTargetAt();
   if (mamadaPrevista && !state.activeFeed) {
-    cards.append(cartaoProximo({
-      emoji: '🍼', titulo: 'Próxima mamada', sub: subProximaMamada(),
-      at: mamadaPrevista, onClick: iniciarMamada,
+    const info = countdown(mamadaPrevista);
+    linhas.push(linhaProxima({
+      emoji: '🍼', tint: 'lamp', titulo: 'Próxima mamada', sub: subProximaMamada(), at: mamadaPrevista,
+      estado: info.state === 'ok' ? '' : info.state === 'late' ? 'is-late' : 'is-due',
     }));
   }
-  if (state.activeFeed) cards.append(cardMamadaAtiva());
-
-  // — próximos alertas (remédios, consultas…) —
+  const soneca = linhaSoneca();
+  if (soneca) linhas.push(soneca);
   state.meds
     .map((m) => ({ med: m, at: S.nextAlertAt(m) }))
-    .filter(({ at }) => at != null)
+    .filter(({ at }) => at != null && at - Date.now() <= ALERTA_ANTECEDENCIA)
     .sort((a, b) => a.at - b.at)
     .slice(0, 3)
     .forEach(({ med, at }) => {
-      cards.append(cartaoProximo({
-        emoji: catInfo(med.category).emoji, titulo: med.name,
-        sub: `${fmtDateTime(at)}${med.repeat ? ` · ${repeatLabel(med)}` : ''}${med.dose ? ` · ${med.dose}` : ''}`,
-        at, onClick: () => irPara('remedios'),
+      const info = countdown(at);
+      const c = catInfo(med.category);
+      linhas.push(linhaProxima({
+        emoji: c.emoji, tint: c.tint, titulo: med.name, at, quando: fmtTime(at),
+        sub: juntar(med.repeat ? repeatLabel(med) : '', med.dose),
+        estado: info.state === 'ok' ? '' : info.state === 'late' ? 'is-late' : 'is-due',
+        onClick: () => irPara('remedios'),
       }));
     });
+  if (linhas.length) {
+    const card = el('div', 'card proximos');
+    linhas.forEach((l) => card.append(l));
+    cards.append(card);
+  }
 
-  $('#quickSonoLabel').textContent = state.activeSleep ? 'Acordou' : 'Dormiu';
-  $('#quickArrotoLabel').textContent = state.activeBurp ? 'Encerrar' : 'Arroto';
+  renderDock();
+  $('#btnArroto').textContent = state.activeBurp ? 'Encerrar arroto' : 'Arroto';
 
   renderRegistros();
+}
+
+/** Barra de registro: Mamada/Finalizar, Fralda, Dormiu/Acordou (com o tempo correndo). */
+function renderDock() {
+  const f = state.activeFeed;
+  const sono = state.activeSleep;
+  const mamada = $('#dock [data-quick="mamada"]');
+  mamada.classList.toggle('is-on', !!f);
+  $('#quickMamadaLabel').textContent = f ? 'Finalizar' : 'Mamada';
+  $('#quickMamadaSub').hidden = !f;
+  if (f) $('#quickMamadaSub').textContent = fmtCrono(Date.now() - f.startAt);
+  mamada.setAttribute('aria-label', f ? `Finalizar mamada, ${fmtGap(Date.now() - f.startAt)}` : 'Iniciar mamada');
+
+  const dormiu = $('#dock [data-quick="sono"]');
+  dormiu.classList.toggle('is-on', !!sono);
+  $('#quickSonoIcon').textContent = sono ? '🌞' : '😴';
+  $('#quickSonoLabel').textContent = sono ? 'Acordou' : 'Dormiu';
+  $('#quickSonoSub').hidden = !sono;
+  if (sono) $('#quickSonoSub').textContent = fmtHM(Date.now() - sono.startAt);
+  dormiu.setAttribute('aria-label', sono ? `Acordou, dormiu ${fmtGap(Date.now() - sono.startAt)}` : 'Dormiu agora');
+}
+
+/** Fralda: três escolhas grandes, registra no toque (com "Desfazer"). */
+function sheetNovaFralda() {
+  const grade = el('div', 'fralda-grid');
+  [['xixi', '💧', 'Xixi'], ['cocô', '💩', 'Cocô'], ['xixi e cocô', '💧💩', 'Os dois']].forEach(([kind, emoji, rotulo]) => {
+    const b = el('button', 'fralda-opt');
+    b.type = 'button';
+    b.dataset.kind = kind;
+    b.innerHTML = `<span aria-hidden="true">${emoji}</span>${rotulo}`;
+    b.addEventListener('click', () => {
+      const ev = S.addEvent({ type: 'diaper', kind });
+      vibrar();
+      closeSheet();
+      toast(`Fralda registrada: ${rotulo.toLowerCase()}`, () => S.removeEvent(ev.id));
+    });
+    grade.append(b);
+  });
+  openSheet('Fralda', grade);
 }
 
 /** Órbita de um dia que já passou (sono e mamadas), sem nada escrito no centro. */
@@ -839,7 +932,7 @@ function editarEvento(ev) {
   }
 }
 
-function linhaEvento(ev, { apagavel = true } = {}) {
+function linhaEvento(ev) {
   const item = el('div', 'item');
   let emoji = ev.type === 'diaper' && ev.kind !== 'xixi' ? '💩' : EVENTO_EMOJI[ev.type] || '•';
   let tint = EVENTO_TONE[ev.type] || 'plain';
@@ -859,39 +952,19 @@ function linhaEvento(ev, { apagavel = true } = {}) {
   corpo.append(titulo, sub);
   item.append(corpo, el('div', 'item-time', fmtTime(ev.at)));
 
-  // Todo registro é editável: toque no corpo (ou no lápis) abre a ficha dele.
+  // Todo registro é editável: tocar na linha abre a ficha dele (apagar mora lá,
+  // com "Desfazer"). Sem lápis e ✕ minúsculos colados um no outro.
   item.classList.add('editavel');
-  corpo.setAttribute('role', 'button');
-  corpo.setAttribute('tabindex', '0');
-  corpo.addEventListener('click', () => editarEvento(ev));
-  corpo.addEventListener('keydown', (e) => {
+  item.setAttribute('role', 'button');
+  item.setAttribute('tabindex', '0');
+  item.setAttribute('aria-label', juntar(tituloEvento(ev), fmtTime(ev.at), subtituloEvento(ev), ev.ongoing ? 'em andamento' : ''));
+  item.addEventListener('click', () => editarEvento(ev));
+  item.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); editarEvento(ev); }
   });
-  const editar = el('button', 'item-edit', '✎');
-  editar.title = ev.ongoing ? 'Editar o início' : 'Editar registro';
-  editar.addEventListener('click', () => editarEvento(ev));
-  item.append(editar);
-
-  if (apagavel) {
-    const del = el('button', 'item-del', '✕');
-    del.title = ev.ongoing ? 'Cancelar em andamento' : 'Apagar registro';
-    del.addEventListener('click', () => {
-      // Em andamento ainda não é histórico: apagar aqui é cancelar o cronômetro.
-      if (ev.ongoing) {
-        if (confirm('Cancelar este registro em andamento? Ele não vai para o histórico.')) {
-          S.cancelOngoing(ev.ongoing);
-          burpAvisado = false;
-          toast('Registro em andamento cancelado');
-        }
-        return;
-      }
-      if (confirm('Apagar este registro?')) {
-        S.removeEvent(ev.id);
-        toast('Registro apagado');
-      }
-    });
-    item.append(del);
-  }
+  const chev = el('span', 'item-chev', '›');
+  chev.setAttribute('aria-hidden', 'true');
+  item.append(chev);
   return item;
 }
 
@@ -964,7 +1037,7 @@ function sheetMamada(ev = null) {
   });
   const del = form.querySelector('#mamadaDel');
   if (del) del.addEventListener('click', () => {
-    if (confirm('Apagar esta mamada?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet(ev ? 'Editar mamada' : 'Registrar mamada passada', form);
 }
@@ -1008,7 +1081,7 @@ function sheetSono(ev = null) {
   });
   const del = form.querySelector('#sonoDel');
   if (del) del.addEventListener('click', () => {
-    if (confirm('Apagar este sono?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet(ev ? 'Editar sono' : 'Registrar sono passado', form);
 }
@@ -1059,11 +1132,7 @@ function sheetAndamento(ev) {
   });
 
   form.querySelector('#andCancel').addEventListener('click', () => {
-    if (!confirm(`Cancelar este ${nome} em andamento? Ele não vai para o histórico.`)) return;
-    S.cancelOngoing(ev.ongoing);
-    burpAvisado = false;
-    closeSheet();
-    toast('Registro em andamento cancelado');
+    cancelarAndamento(ev.ongoing, `${nome[0].toUpperCase()}${nome.slice(1)} cancelad${ev.ongoing === 'feed' ? 'a' : 'o'}`);
   });
 
   openSheet(`${tituloEvento(ev)} em andamento`, form);
@@ -1093,7 +1162,7 @@ function sheetFralda(ev) {
     toast('Troca atualizada');
   });
   form.querySelector('#fraldaDel').addEventListener('click', () => {
-    if (confirm('Apagar esta troca?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet('Editar fralda', form);
 }
@@ -1119,7 +1188,7 @@ function sheetArroto(ev) {
     toast('Arroto atualizado');
   });
   form.querySelector('#arrotoDel').addEventListener('click', () => {
-    if (confirm('Apagar este arroto?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet('Editar arroto', form);
 }
@@ -1144,7 +1213,7 @@ function sheetDose(ev) {
     toast('Registro atualizado');
   });
   form.querySelector('#doseDel').addEventListener('click', () => {
-    if (confirm('Apagar este registro?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet(`Editar ${tituloEvento(ev)}`, form);
 }
@@ -1169,7 +1238,7 @@ function sheetAnotacao(ev) {
     toast('Anotação atualizada');
   });
   form.querySelector('#notaDel').addEventListener('click', () => {
-    if (confirm('Apagar esta anotação?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet('Editar anotação', form);
 }
@@ -2043,7 +2112,7 @@ function sheetMedida(ev = null) {
   });
   const del = form.querySelector('#medidaDel');
   if (del) del.addEventListener('click', () => {
-    if (confirm('Apagar esta medida?')) { S.removeEvent(ev.id); closeSheet(); toast('Registro apagado'); }
+    apagarRegistro(ev);
   });
   openSheet(ev ? 'Editar peso e altura' : 'Peso e altura', form);
 }
@@ -2362,29 +2431,32 @@ function ligarEventos() {
     render();
   }));
 
-  $$('.quick').forEach((btn) => btn.addEventListener('click', () => {
+  $$('#dock .quick').forEach((btn) => btn.addEventListener('click', () => {
     vibrar();
     const acao = btn.dataset.quick;
     if (acao === 'mamada') {
-      iniciarMamada();
-    } else if (acao === 'xixi' || acao === 'cocô') {
-      S.addEvent({ type: 'diaper', kind: acao });
-      toast(`${acao === 'xixi' ? 'Xixi' : 'Cocô'} registrado`);
-    } else if (acao === 'arroto') {
-      if (state.activeBurp) {
-        const ev = S.finishBurp();
-        burpAvisado = false;
-        if (ev) toast(`Arroto de ${fmtMin(ev.durationMin)} registrado`);
-      } else {
-        S.startBurp();
-        burpAvisado = false;
-        toast(`Cronômetro de arroto iniciado — meta ${BURP_TARGET_MIN} min`);
-      }
+      if (state.activeFeed) finalizarMamada();
+      else iniciarMamada();
+    } else if (acao === 'fralda') {
+      sheetNovaFralda();
     } else if (acao === 'sono') {
       const fim = S.toggleSleep();
+      if (!fim) window.scrollTo({ top: 0, behavior: 'smooth' });
       toast(fim ? `Acordou · dormiu ${fmtMin((fim.endAt - fim.at) / MS_MIN)}` : 'Sono iniciado');
     }
   }));
+  $('#btnArroto').addEventListener('click', () => {
+    vibrar();
+    if (state.activeBurp) {
+      const ev = S.finishBurp();
+      burpAvisado = false;
+      if (ev) toast(`Arroto de ${fmtMin(ev.durationMin)} registrado`);
+    } else {
+      S.startBurp();
+      burpAvisado = false;
+      toast(`Cronômetro de arroto iniciado — meta ${BURP_TARGET_MIN} min`);
+    }
+  });
 
   $('#btnFeedManual').addEventListener('click', () => sheetMamada());
   $('#btnSleepManual').addEventListener('click', () => sheetSono());

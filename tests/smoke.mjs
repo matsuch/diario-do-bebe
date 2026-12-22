@@ -79,7 +79,10 @@ try {
   await page.click('.side-btn[data-side="D"]');
   await page.waitForTimeout(600);
   await shot('mamada.png');
-  await page.click('#nextCards button:has-text("Finalizar mamada")');
+  // o cronômetro mora no centro do relógio e o "Finalizar" na barra de registro
+  checar(/^\d\d:\d\d$/.test((await page.textContent('#hero .hero-big')).trim()), 'o centro do relógio deveria mostrar o cronômetro da mamada');
+  checar((await page.textContent('#quickMamadaLabel')).trim() === 'Finalizar', 'botão Mamada da barra não virou "Finalizar"');
+  await page.click('#dock [data-quick="mamada"]');
   checar(await page.locator('#timeline .item', { hasText: 'Mamada' }).count() === 1, 'mamada cronometrada não entrou na lista');
 
   // mamada registrada à mão
@@ -90,16 +93,30 @@ try {
 
   // registros rápidos
   await page.click('.tab[data-view="agora"]');
-  await page.click('.quick[data-quick="xixi"]');
-  await page.click('.quick[data-quick="cocô"]');
+  // Fralda: um botão, três escolhas (xixi, cocô, os dois) — "os dois" é UMA fralda
+  checar(await page.locator('#dock').isVisible(), 'barra de registro não apareceu no Início');
+  for (const kind of ['xixi', 'cocô', 'xixi e cocô']) {
+    await page.click('#dock [data-quick="fralda"]');
+    await page.click(`#sheetBody .fralda-opt[data-kind="${kind}"]`);
+  }
+  const fraldas = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('rotina-bebe:v1')).events.filter((e) => e.type === 'diaper' && !e.deleted).map((e) => e.kind));
+  checar(JSON.stringify(fraldas) === JSON.stringify(['xixi', 'cocô', 'xixi e cocô']), `fraldas erradas: ${JSON.stringify(fraldas)}`);
+  // "Desfazer" no aviso apaga a última fralda; desfazer de novo não existe, então registra outra
+  await page.click('#dock [data-quick="fralda"]');
+  await page.click('#sheetBody .fralda-opt[data-kind="xixi"]');
+  await page.click('#toastAcao');
+  const fraldasDepois = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('rotina-bebe:v1')).events.filter((e) => e.type === 'diaper' && !e.deleted).length);
+  checar(fraldasDepois === 3, `"Desfazer" não tirou a fralda (${fraldasDepois})`);
   await page.click('.quick[data-quick="sono"]');
   checar((await page.textContent('#quickSonoLabel')).trim() === 'Acordou', 'botão de sono não virou "Acordou"');
   await page.click('.quick[data-quick="sono"]');
 
   // arroto agora é um cronômetro: inicia -> mostra timer -> finaliza -> registra duração
-  await page.click('.quick[data-quick="arroto"]');
-  checar((await page.textContent('#quickArrotoLabel')).trim() === 'Encerrar',
-    'botão de arroto não virou "Encerrar" ao iniciar o timer');
+  await page.click('#btnArroto');
+  checar((await page.textContent('#btnArroto')).trim() === 'Encerrar arroto',
+    'botão de arroto não virou "Encerrar arroto" ao iniciar o timer');
   checar(await page.locator('#view-agora .timer-card .timer').count() === 1, 'timer de arroto não apareceu');
   await page.waitForTimeout(1100);
   await page.click('#view-agora .timer-card .btn-primary'); // Finalizar arroto
@@ -107,7 +124,7 @@ try {
     JSON.parse(localStorage.getItem('rotina-bebe:v1')).events.filter((e) => e.type === 'burp'));
   checar(burps.length === 1 && burps[0].durationMin >= 1 && burps[0].endAt > burps[0].at,
     `arroto não registrou duração: ${JSON.stringify(burps)}`);
-  checar((await page.textContent('#quickArrotoLabel')).trim() === 'Arroto',
+  checar((await page.textContent('#btnArroto')).trim() === 'Arroto',
     'botão de arroto não voltou para "Arroto" após finalizar');
   const stats = await page.locator('#todayGrid .stat').allTextContents();
   checar(!stats.some((t) => t.includes('arrotos')), 'resumo do dia ainda mostra arrotos');
@@ -131,11 +148,13 @@ try {
     'registro em andamento sem a marca "em andamento"');
   checar(await mamadasHoje() === mamadasAntes + 1,
     'a contagem de mamadas do dia não subiu com a mamada em andamento');
-  checar(await page.locator('#timeline .item .item-edit').count() === await page.locator('#timeline .item').count(),
-    'todo registro da lista deveria ter o lápis de editar');
+  checar(await page.locator('#timeline .item[role="button"]').count() === await page.locator('#timeline .item').count(),
+    'todo registro da lista deveria abrir a edição ao toque');
+  checar(await page.locator('#timeline .item-del, #timeline .item-edit').count() === 0,
+    'a lista não deveria mais ter os botões ✎/✕ minúsculos');
 
   // ficha do em andamento: só o início (sem duração, sem hora de fim)
-  await liveMamada.locator('.item-edit').click();
+  await liveMamada.click();
   checar(await page.locator('#sheetBody input[name="at"]').count() === 1,
     'ficha do registro em andamento deveria pedir o início');
   checar(await page.locator('#sheetBody input[name="min"], #sheetBody input[name="end"]').count() === 0,
@@ -156,16 +175,22 @@ try {
   await shot('andamento.png');
 
   // registro concluído também é editável (fralda: horário + o que tinha)
-  await page.locator('#timeline .item').filter({ hasText: 'Fralda' }).first().locator('.item-edit').click();
+  await page.locator('#timeline .item').filter({ hasText: 'Fralda' }).first().click();
   checar(await page.locator('#sheetBody select[name="kind"]').count() === 1,
     'fralda deveria abrir a ficha de edição');
   await page.click('#sheetBody button[type="submit"]');
   checar(await page.locator('#sheetBackdrop').isHidden(), 'a ficha da fralda não fechou ao salvar');
 
-  // o ✕ de um registro em andamento cancela o cronômetro (não vai pro histórico)
-  page.once('dialog', (d) => d.accept());
-  await liveMamada.locator('.item-del').click();
-  await page.waitForFunction(() => !JSON.parse(localStorage.getItem('rotina-bebe:v1')).activeFeed, { timeout: 4000 });
+  // cancelar o em andamento (pela ficha) não vai pro histórico, e tem "Desfazer"
+  const semFeed = () => page.waitForFunction(() => !JSON.parse(localStorage.getItem('rotina-bebe:v1')).activeFeed, { timeout: 4000 });
+  await liveMamada.click();
+  await page.click('#sheetBody #andCancel');
+  await semFeed();
+  await page.click('#toastAcao');
+  checar(await page.evaluate(() => !!JSON.parse(localStorage.getItem('rotina-bebe:v1')).activeFeed),
+    '"Desfazer" não trouxe a mamada cancelada de volta');
+  await page.click('#nextCards .feed-card .link-btn'); // "Cancelar mamada" discreto no card
+  await semFeed();
   checar(await liveMamada.count() === 0, 'a mamada cancelada continuou na lista');
   checar(await mamadasHoje() === mamadasAntes, 'a contagem do dia não voltou depois de cancelar');
   await page.click('.quick[data-quick="sono"]'); // encerra o sono em andamento
