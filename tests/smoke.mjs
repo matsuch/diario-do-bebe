@@ -198,9 +198,14 @@ try {
 
   // remédios
   await page.click('.tab[data-view="remedios"]');
+  // app novo começa sem remédios (os de pós-parto da mãe confundiam no Início do bebê)
+  checar(await page.locator('.med').count() === 0, 'app novo não deveria vir com remédios cadastrados');
+  await page.click('#btnAddMed');
+  await page.fill('#sheetBody input[name="name"]', 'Vitamina D');
+  await page.click('#sheetBody button[type="submit"]');
   const doses = page.locator('.med .btn-primary');
   const totalMeds = await doses.count();
-  checar(totalMeds === 3, `esperava 3 remédios sugeridos, achei ${totalMeds}`);
+  checar(totalMeds === 1, `esperava o remédio cadastrado, achei ${totalMeds}`);
   for (let i = 0; i < totalMeds; i += 1) await doses.nth(i).click();
   checar((await page.locator('.med-when').allTextContents()).every((t) => t.includes('Próximo')),
     'alerta sem próximo registro depois de registrar');
@@ -210,7 +215,7 @@ try {
   await page.uncheck('#sheetBody input[name="repetir"]'); // data marcada, sem recorrência
   checar(await page.locator('#sheetBody #freqRow').isHidden(), 'frequência não some ao desmarcar Repetir');
   await page.click('#sheetBody button[type="submit"]'); // data/hora já vem preenchida com agora
-  checar(await page.locator('.med').count() === 4, 'alerta novo não foi salvo');
+  checar(await page.locator('.med').count() === 2, 'alerta novo não foi salvo');
   checar((await page.locator('.med .chip').allTextContents()).some((t) => t.includes('🩺')),
     'categoria (emoji) não apareceu no card do alerta');
   checar((await page.locator('.med-meta').allTextContents()).some((t) => t.includes('uma vez')),
@@ -325,19 +330,26 @@ try {
       checar(barras === 0, `dia zerado não deveria virar barra (${nome} desenhou ${barras})`);
     }
   }
-  checar(await page.locator('#dayGrid .stat').count() === 5, 'cards de hoje sumiram do Diário');
+  checar(await page.locator('#dayGrid').count() === 0, 'os quadros "Hoje" repetiam o Início e deveriam ter saído da Rotina');
+  checar(await page.locator('#evolucaoRotina .evo-line').count() === 3, 'a Rotina deveria mostrar as médias de 7 dias');
+  checar((await page.textContent('.subtab[data-evo="registro"]')).trim() === 'Crescimento', 'sub-aba deveria se chamar Crescimento');
+  checar((await page.textContent('.subtab[data-evo="diario"]')).trim() === 'Rotina', 'sub-aba deveria se chamar Rotina');
   checar(await page.locator('#view-evolucao #timeline').count() === 0, 'Diário deveria ser 100% gráficos');
   await shot('diario.png');
 
   // Atividades: 21 músicas numa lista só, com filtro por momento
   await page.click('.tab[data-view="atividades"]');
   checar(!(await page.locator('#view-atividades').isHidden()), 'aba Atividades não abriu');
-  checar((await page.textContent('#topTitle')) === 'Atividades', 'título do topo deveria ser Atividades');
+  checar((await page.textContent('#topTitle')) === 'Músicas', 'título do topo deveria ser Músicas');
   const visiveis = () => page.locator('#musicasLista .musica:visible').count();
   checar(await page.locator('#musicasLista .musica').count() === 21, 'deveria ter 21 músicas');
   checar(await visiveis() === 21, 'sem filtro, todas as músicas deveriam aparecer');
   checar(await page.locator('#musicasFiltro .guia-chip').count() === 5, 'deveria ter Todas + 4 momentos');
-  checar((await page.textContent('#musicasFiltro .guia-chip.is-on')).trim() === 'Todas', 'o filtro deveria começar em Todas');
+  // de noite a lista já abre em "Dormir"; de dia, em "Todas"
+  const noite = await page.evaluate(() => { const h = new Date().getHours(); return h >= 19 || h < 6; });
+  checar((await page.textContent('#musicasFiltro .guia-chip.is-on')).includes(noite ? 'Dormir' : 'Todas'),
+    `o filtro deveria começar em ${noite ? 'Dormir' : 'Todas'}`);
+  await page.click('#musicasFiltro .guia-chip >> nth=0');
   for (const [momento, n] of [['dormir', 7], ['acalmar', 6], ['brincar', 13], ['banho', 5]]) {
     await page.click(`#musicasFiltro [data-momento="${momento}"]`);
     checar(await visiveis() === n, `filtro ${momento} deveria mostrar ${n} músicas (mostrou ${await visiveis()})`);

@@ -512,7 +512,8 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 /* Atividades: filtro por momento esconde o card (o display da sanfona venceria o [hidden]) */
 .musica[hidden] { display: none; }
 /* os 5 filtros quebram linha em vez de rolar: "Banho" não pode ficar escondido */
-.musica-filtro { flex-wrap: wrap; }
+/* filtros de momento numa linha só, rolando de lado (como a régua do Guia) */
+.musica-filtro { flex-wrap: nowrap; }
 
 /* Atividades: player do Spotify (152px é a altura do embed compacto com capa) */
 .musica-spotify {
@@ -584,7 +585,7 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
   display: flex; flex-direction: column; justify-content: center; gap: 2px;
 }
 .stat b { display: block; font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
-.stat span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.stat span { font-size: 12px; color: var(--muted); font-weight: 600; line-height: 1.2; }
 
 /* ---------- listas ---------- */
 .item {
@@ -665,6 +666,44 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 }
 .link-btn:active { color: var(--danger); }
 
+/* ---------- Alertas: card de notificações conforme o estado ---------- */
+.push-status { margin: 6px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+.push-card[data-estado="ativo"] .push-status { color: var(--diaper); }
+.push-card[data-estado="bloqueado"] { border-color: color-mix(in oklab, var(--late) 45%, var(--line)); }
+.push-card[data-estado="bloqueado"] .push-status { color: var(--late); }
+.push-passos { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.push-tipos.is-off { opacity: .45; }
+.push-o-que { margin: 12px 0 0; }
+
+/* Evolução › Rotina: o que fazer quando a média fica abaixo da referência */
+.evo-dica {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-sm); font-size: 13px; font-weight: 600; line-height: 1.5;
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface-2)); border-left: 3px solid var(--accent);
+}
+.guia-ajuda { margin-top: 14px; }
+
+/* Ajustes: voltar e área de apagar */
+.voltar {
+  justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px;
+  background: none; border: 0; color: var(--sleep); font-weight: 800; font-size: 16px; cursor: pointer;
+}
+.sync-status { margin: 4px 0 0; }
+.perigo { border-color: color-mix(in oklab, var(--danger) 30%, var(--line-soft)); }
+
+/* Folhas: atalhos de horário/duração */
+.atalhos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.atalho {
+  min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.atalho.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.seg.seg-4 { grid-template-columns: repeat(4, 1fr); }
+.seg-4 .seg-opt span { font-size: 13px; padding: 6px 2px; }
+
+/* Primeiro uso */
+.boas-vindas h3 { font-size: 18px; margin-bottom: 4px; }
+.boas-vindas .field { margin: 12px 0 0; }
+
 /* ---------- remédios ---------- */
 .med { display: block; }
 .med-head { display: flex; align-items: center; gap: 12px; }
@@ -739,12 +778,12 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 }
 .tab {
   border: 0; background: none; color: var(--muted); cursor: pointer;
-  display: grid; gap: 3px; justify-items: center; padding: 8px 0 7px; font-size: 10px; font-weight: 700;
-  border-radius: 14px; transition: color .15s ease, background .15s ease;
+  display: grid; gap: 3px; justify-items: center; padding: 7px 0 6px; font-size: 12px; font-weight: 700;
+  border-radius: 14px; transition: color .15s ease, background .15s ease; min-height: 52px;
 }
-.tab span { font-size: 21px; line-height: 1; filter: grayscale(1) opacity(.55); transition: filter .15s ease; }
+.tab-ic { width: 24px; height: 24px; }
 .tab.is-active { color: var(--text); background: color-mix(in oklab, var(--accent) 12%, transparent); }
-.tab.is-active span { filter: none; }
+.tab.is-active .tab-ic { color: var(--accent); }
 
 /* ---------- sheet ---------- */
 .sheet-backdrop {

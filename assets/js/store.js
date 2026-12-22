@@ -17,11 +17,10 @@ export const MS_HOUR = 3600000;
  * Ids fixos (não aleatórios) para que dois celulares comecem idênticos e o
  * perfil não fique em ping-pong na sincronização.
  */
-const MEDS_PADRAO = [
-  { id: 'med-cefalexina', name: 'Cefalexina', category: 'remedio', repeat: { every: 6, unit: 'hour' }, dose: '' },
-  { id: 'med-paracetamol', name: 'Paracetamol', category: 'remedio', repeat: { every: 8, unit: 'hour' }, dose: '' },
-  { id: 'med-profenid', name: 'Profenid', category: 'remedio', repeat: { every: 12, unit: 'hour' }, dose: '' },
-];
+// Começa vazio: os remédios de pós-parto da mãe que vinham aqui apareciam no
+// Início do bebê e confundiam quem pegava o celular sem contexto. Quem já tinha
+// os padrões continua com eles (ficam salvos no aparelho e na sincronização).
+const MEDS_PADRAO = [];
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 

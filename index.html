@@ -31,6 +31,7 @@
 
   <!-- ============ AGORA ============ -->
   <section class="view" id="view-agora">
+    <div id="boasVindas"></div>
     <div id="hero" class="hero"></div>
     <div id="nextCards" class="stack"></div>
 
@@ -60,9 +61,14 @@
 
   <!-- ============ REMÉDIOS ============ -->
   <section class="view" id="view-remedios" hidden>
-    <div class="card">
+    <div class="card push-card" id="pushCard">
       <h3>Notificações</h3>
-      <p class="muted small" id="pushStatus">—</p>
+      <p class="push-status" id="pushStatus">—</p>
+      <ol class="small push-passos" id="pushBloqueado" hidden>
+        <li>Abra os <strong>Ajustes</strong> do iPhone → <strong>Notificações</strong>.</li>
+        <li>Toque em <strong>Rotina</strong> e ligue <strong>Permitir Notificações</strong>.</li>
+        <li>Volte aqui e toque em <strong>Verificar de novo</strong>.</li>
+      </ol>
       <div id="pushIOS" class="push-ios" hidden>
         <p class="small"><strong>No iPhone, as notificações só funcionam com o app instalado pelo Safari</strong> (iOS 16.4 ou mais novo):</p>
         <ol class="small">
@@ -79,21 +85,21 @@
       <div class="push-tipos" id="pushTipos">
         <p class="small"><strong>Quero receber neste aparelho:</strong></p>
       </div>
+      <p class="muted small push-o-que">No celular chegam só os 3 avisos acima. Os <strong>alertas de remédio</strong> aparecem no Início quando vencem, sem notificação.</p>
       <p class="disclaimer">Os avisos saem do <strong>servidor</strong>, pela sincronização: chegam <strong>mesmo com o app fechado</strong> e se ajustam sozinhos (antecipou a mamada, o aviso muda junto). Cada aparelho escolhe os seus; quem começa uma mamada ou soneca não recebe o próprio aviso.</p>
     </div>
 
     <h2 class="section-title">🔔 Meus alertas</h2>
     <div class="stack" id="medList"></div>
     <button class="btn btn-ghost block" id="btnAddMed" type="button">+ Adicionar alerta</button>
-    <p class="disclaimer">Alertas por intervalo: remédios, vacinas, consultas, etc. Eles aparecem no Início quando vencem (não viram notificação no celular). Dose, intervalo e duração do tratamento seguem a prescrição médica.</p>
+    <p class="disclaimer">Alertas por intervalo: remédios, vacinas, consultas, etc. Eles aparecem no Início nas 2 horas antes de vencer (não viram notificação no celular). Dose, intervalo e duração do tratamento seguem a prescrição médica.</p>
   </section>
 
   <!-- ============ ATIVIDADES ============ -->
   <section class="view" id="view-atividades" hidden>
     <!-- Músicas: só a letra, para cantar junto. As sanfonas são montadas em JS
          (musicas.js) uma vez só, para não fecharem a cada novo registro. -->
-    <h2 class="section-title">🎵 Músicas</h2>
-    <p class="muted small">Cantigas para cantar junto. Cantar ajuda na linguagem e no vínculo. Escolha o momento para ver só as músicas que combinam com ele, e toque em ▶ para ouvir a versão oficial no Spotify (precisa de internet).</p>
+    <p class="muted small">Cantigas com letra para cantar junto. ▶ toca no Spotify (precisa de internet).</p>
     <div class="guia-regua musica-filtro" id="musicasFiltro" role="group" aria-label="Filtrar músicas por momento"></div>
     <div class="stack" id="musicasLista"></div>
   </section>
@@ -112,16 +118,14 @@
          para manter o ritmo vertical. -->
     <div class="subtabs" role="tablist" aria-label="Evolução">
       <button class="subtab is-active" id="evoTabGuia" data-evo="guia" role="tab" aria-selected="true" type="button">Guia</button>
-      <button class="subtab" id="evoTabRegistros" data-evo="registro" role="tab" aria-selected="false" type="button">Registros</button>
-      <button class="subtab" id="evoTabDiario" data-evo="diario" role="tab" aria-selected="false" type="button">Diário</button>
+      <button class="subtab" id="evoTabRegistros" data-evo="registro" role="tab" aria-selected="false" type="button">Crescimento</button>
+      <button class="subtab" id="evoTabDiario" data-evo="diario" role="tab" aria-selected="false" type="button">Rotina</button>
     </div>
     <h2 class="section-title evo-registro" id="guiaAncora">Crescimento</h2>
     <div class="measure-grid evo-registro" id="medidaGrid"></div>
     <button class="btn btn-ghost block evo-registro" id="btnMedida" type="button">Registrar peso e altura</button>
-    <div class="evo-registro" id="evolucaoRotina"></div>
     <p class="muted small center evo-registro" id="evolucaoNota"></p>
-    <h2 class="section-title evo-diario">Hoje</h2>
-    <div class="today-grid evo-diario" id="dayGrid"></div>
+    <div class="evo-diario" id="evolucaoRotina"></div>
     <h2 class="section-title evo-diario">Últimos 7 dias</h2>
     <div class="stack evo-diario">
       <div id="chartSono"></div>
@@ -132,11 +136,13 @@
 
   <!-- ============ AJUSTES ============ -->
   <section class="view" id="view-ajustes" hidden>
+    <button class="voltar" id="btnVoltar" type="button">‹ Voltar</button>
     <div class="card">
       <label class="switch">
         <span>Sincronizar entre celulares</span>
         <input type="checkbox" id="syncEnabled">
       </label>
+      <p class="muted small sync-status" id="syncStatus">—</p>
       <div id="syncFields" hidden>
         <p class="muted small">Use o <strong>mesmo código</strong> nos dois celulares (o seu e o do parceiro). Quem tem o código vê e registra a mesma rotina.</p>
         <label class="field">
@@ -152,7 +158,6 @@
           <input type="text" id="syncDevice" placeholder="Mamãe" autocomplete="off" maxlength="24">
         </label>
         <p class="muted small">Mamada, soneca e arroto <strong>em andamento</strong> aparecem nos dois celulares enquanto acontecem: quem começa uma soneca aqui faz ela surgir lá, e quem encerra apaga dos dois.</p>
-        <p class="muted small" id="syncStatus">—</p>
         <p class="disclaimer">Precisa do app publicado na Vercel com o banco (Neon) configurado — veja o README. Quem tiver o código acessa os dados, então use um código difícil de adivinhar e não o compartilhe fora do casal. Sem sincronização, o app continua funcionando só neste aparelho.</p>
       </div>
     </div>
@@ -207,6 +212,11 @@
         <button class="btn btn-ghost" id="btnImport" type="button">Importar</button>
       </div>
       <input type="file" id="fileImport" accept="application/json" hidden>
+    </div>
+
+    <div class="card perigo">
+      <h3>Apagar dados</h3>
+      <p class="muted small">Apaga todos os registros deste aparelho. Não dá para desfazer; exporte um backup antes.</p>
       <button class="btn btn-danger block" id="btnWipe" type="button">Apagar todos os dados</button>
     </div>
     <p class="muted small center" id="version">—</p>
@@ -221,11 +231,11 @@
   <button class="quick dock-btn" data-quick="sono" type="button"><span aria-hidden="true" id="quickSonoIcon">😴</span><b id="quickSonoLabel">Dormiu</b><small id="quickSonoSub" hidden></small></button>
 </div>
 
-<nav class="tabbar">
-  <button class="tab is-active" data-view="agora"><span>🏠</span>Início</button>
-  <button class="tab" data-view="atividades"><span>🧸</span>Atividades</button>
-  <button class="tab" data-view="evolucao"><span>📈</span>Evolução</button>
-  <button class="tab" data-view="remedios"><span>🔔</span>Alertas</button>
+<nav class="tabbar" aria-label="Seções">
+  <button class="tab is-active" data-view="agora" type="button" aria-current="page"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></svg>Início</button>
+  <button class="tab" data-view="atividades" type="button"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Músicas</button>
+  <button class="tab" data-view="evolucao" type="button"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M5 15l4.5-4.5 3.5 3L19 7"/><path d="M15 7h4v4"/></svg>Evolução</button>
+  <button class="tab" data-view="remedios" type="button"><svg class="tab-ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>Alertas</button>
 </nav>
 
 <div class="sheet-backdrop" id="sheetBackdrop" hidden>
