@@ -343,7 +343,9 @@ try {
   checar((await page.textContent('#topTitle')) === 'Músicas', 'título do topo deveria ser Músicas');
   const visiveis = () => page.locator('#musicasLista .musica:visible').count();
   checar(await page.locator('#musicasLista .musica').count() === 21, 'deveria ter 21 músicas');
-  checar(await visiveis() === 21, 'sem filtro, todas as músicas deveriam aparecer');
+  // de noite a lista abre em "Dormir" (7 músicas); de dia, em "Todas" (21)
+  const deNoite = await page.evaluate(() => { const h = new Date().getHours(); return h >= 19 || h < 6; });
+  checar(await visiveis() === (deNoite ? 7 : 21), `a lista deveria abrir com ${deNoite ? 7 : 21} músicas`);
   checar(await page.locator('#musicasFiltro .guia-chip').count() === 5, 'deveria ter Todas + 4 momentos');
   // de noite a lista já abre em "Dormir"; de dia, em "Todas"
   const noite = await page.evaluate(() => { const h = new Date().getHours(); return h >= 19 || h < 6; });
