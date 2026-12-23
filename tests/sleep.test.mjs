@@ -15,7 +15,11 @@ function teste(nome, fn) {
   try { fn(); console.log(`  ok  ${nome}`); }
   catch (err) { falhas += 1; console.error(`FALHOU ${nome}\n       ${err.message}`); }
 }
-const dias = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+// Data local (não UTC), como o app grava: à noite no Brasil o UTC já virou o dia.
+const dias = (n) => {
+  const d = new Date(Date.now() - n * 86400000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 teste('ageDays: null sem data, número com data', () => {
   state.baby.birth = '';
