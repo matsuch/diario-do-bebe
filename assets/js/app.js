@@ -10,6 +10,7 @@ import * as GUIA from './fases.js';
 import * as PUSH from './push.js';
 import * as SYNC from './sync.js';
 import { MUSICAS, MOMENTOS } from './musicas.js';
+import * as VAC from './vacinas.js';
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -755,6 +756,10 @@ function renderAgora() {
 
   const cards = $('#nextCards');
   cards.innerHTML = '';
+  const turno = cardTurno();
+  if (turno) cards.append(turno);
+  const conquista = cardConquistaInicio();
+  if (conquista) cards.append(conquista);
   if (state.activeFeed) cards.append(cardMamadaAtiva());
   if (state.activeBurp) cards.append(cardArroto());
   const risco = cardIrritacao();
@@ -787,6 +792,16 @@ function renderAgora() {
         onClick: () => irPara('remedios'),
       }));
     });
+  // Vacinas da idade que chegou (ou chega em até 14 dias) e ainda não foram marcadas.
+  const vacAgora = vacinasPorGrupo().find((g) => g.itens.some((v) => v.estado === 'agora'));
+  if (vacAgora) {
+    const falta = vacAgora.itens.filter((v) => v.estado === 'agora');
+    linhas.push(linhaProxima({
+      emoji: '💉', tint: 'aqua', titulo: `Vacinas ${vacAgora.meses === 0 ? 'ao nascer' : `dos ${VAC.rotuloIdade(vacAgora.meses)}`}`,
+      sub: falta.map((v) => v.nome.split(' (')[0]).join(', '),
+      quando: fmtDate(vacAgora.quando), onClick: () => irPara('remedios'),
+    }));
+  }
   if (linhas.length) {
     const card = el('div', 'card proximos');
     linhas.forEach((l) => card.append(l));
@@ -871,7 +886,7 @@ function renderRegistros() {
   const linha = $('#timeline');
   linha.innerHTML = '';
   // Mais recente em cima; o que está em andamento fica no topo da lista.
-  const doDia = S.daySummary(ref).eventos;
+  const doDia = S.daySummary(ref).eventos.filter((e) => e.type !== 'question');
   const eventos = [
     ...doDia.filter((e) => e.ongoing).sort((a, b) => b.at - a.at),
     ...doDia.filter((e) => !e.ongoing).reverse(),
@@ -898,7 +913,7 @@ function renderResumo(grid, resumo) {
 
 /* ================================================================ linhas de evento */
 
-const EVENTO_EMOJI = { feed: '🍼', diaper: '💧', sleep: '😴', med: '💊', burp: '💨', measure: '⚖️', note: '📝' };
+const EVENTO_EMOJI = { feed: '🍼', diaper: '💧', sleep: '😴', med: '💊', burp: '💨', measure: '⚖️', note: '📝', vaccine: '💉', food: '🥄' };
 
 function tituloEvento(ev) {
   switch (ev.type) {
@@ -908,6 +923,8 @@ function tituloEvento(ev) {
     case 'med': return ev.name;
     case 'burp': return 'Arroto';
     case 'measure': return 'Peso e altura';
+    case 'vaccine': return `Vacina · ${(VAC.VACINAS.find((v) => v.id === ev.vacina) || {}).nome || ev.vacina}`;
+    case 'food': return `Comida · ${ev.food}`;
     default: return 'Anotação';
   }
 }
@@ -933,11 +950,13 @@ function subtituloEvento(ev) {
       ev.heightCm > 0 ? `${num(ev.heightCm, 1)}cm` : null,
     ].filter(Boolean).join(' · ') || 'sem valores';
     case 'note': return ev.text || '';
+    case 'vaccine': return (VAC.VACINAS.find((v) => v.id === ev.vacina) || {}).dose || '';
+    case 'food': return juntar(ACEITE[ev.aceitou] || '', ev.reacao ? '⚠️ reação' : '', ev.nota);
     default: return '';
   }
 }
 
-const EVENTO_TONE = { feed: 'lamp', sleep: 'sleep', burp: 'leaf', med: 'med', diaper: 'aqua', measure: 'leaf', note: '' };
+const EVENTO_TONE = { feed: 'lamp', sleep: 'sleep', burp: 'leaf', med: 'med', diaper: 'aqua', measure: 'leaf', note: '', vaccine: 'aqua', food: 'leaf' };
 
 /** Categorias dos alertas (picklist do cadastro). O id é o que fica salvo. */
 const CATEGORIAS = [
@@ -976,6 +995,8 @@ function editarEvento(ev) {
     case 'burp': return sheetArroto(ev);
     case 'med': return sheetDose(ev);
     case 'measure': return sheetMedida(ev);
+    case 'vaccine': return sheetVacina(VAC.VACINAS.find((v) => v.id === ev.vacina), ev);
+    case 'food': return sheetComida(ev);
     default: return sheetAnotacao(ev);
   }
 }
@@ -2106,7 +2127,8 @@ function renderEvolucao() {
 
   renderEvolucaoRotina($('#evolucaoRotina'));
   renderGuia();
-  if (evoAba === 'diario') renderDiario();
+  if (evoAba === 'diario') { renderConquistas(); renderDiario(); }
+  if (evoAba === 'comida') renderComida();
 }
 
 /** Como a rotina dos últimos 7 dias se compara com o esperado para a idade. */
@@ -2235,7 +2257,7 @@ function textoResumo() {
     `Alertas: ${resumo.remedios} registros`,
     '',
   ];
-  resumo.eventos.forEach((ev) => {
+  resumo.eventos.filter((ev) => ev.type !== 'question').forEach((ev) => {
     const sub = subtituloEvento(ev);
     const marca = ev.ongoing ? ' (em andamento)' : '';
     linhas.push(`${fmtTime(ev.at)}  ${tituloEvento(ev)}${marca}${sub ? ` — ${sub}` : ''}`);
@@ -2266,6 +2288,449 @@ function sheetAgenda() {
       + 'Com as notificações ativas (aba Alertas), o celular avisa 10 min antes sozinho.'));
   }
   openSheet('Próximas 24 horas', wrap);
+}
+
+
+/* ================================================================ passagem de turno */
+
+/*
+ * Quando o app volta depois de 2h ou mais longe deste aparelho (o outro
+ * cuidador ficou com o bebê), o Início abre com um resumo do que foi
+ * registrado nesse tempo. Usa o `updatedAt` dos registros, que a sincronização
+ * carimba quando eles chegam, então pega o que veio do outro celular.
+ */
+const VISTO_KEY = 'rotina-bebe:visto';
+let turnoDesde = null;
+
+function marcarVisto() {
+  if (!document.hidden) localStorage.setItem(VISTO_KEY, String(Date.now()));
+}
+
+function checarTurno() {
+  const visto = Number(localStorage.getItem(VISTO_KEY)) || 0;
+  if (visto && Date.now() - visto >= 2 * MS_HOUR) turnoDesde = visto;
+  marcarVisto();
+}
+
+function cardTurno() {
+  if (!turnoDesde) return null;
+  const desde = turnoDesde;
+  const novos = state.events.filter((e) => !e.deleted && e.type !== 'question'
+    && (e.at > desde || (e.updatedAt || 0) > desde) && e.at > desde - 24 * MS_HOUR);
+  if (!novos.length) return null;
+  const feeds = novos.filter((e) => e.type === 'feed');
+  const fraldas = novos.filter((e) => e.type === 'diaper');
+  const sonos = novos.filter((e) => e.type === 'sleep' && e.endAt);
+  const meds = novos.filter((e) => e.type === 'med');
+  const itens = [];
+  if (feeds.length) {
+    const ult = feeds[feeds.length - 1];
+    const lado = ult.lastSide ? `, lado ${SIDE_LABEL[ult.lastSide]}` : '';
+    itens.push(`🍼 ${feeds.length} mamada${feeds.length > 1 ? 's' : ''} · última às ${fmtTime(ult.at)}${lado}`);
+  }
+  if (fraldas.length) {
+    const xixi = fraldas.filter((e) => e.kind !== 'cocô').length;
+    const coco = fraldas.filter((e) => e.kind !== 'xixi').length;
+    itens.push(`💧 ${fraldas.length} fralda${fraldas.length > 1 ? 's' : ''} · ${xixi} com xixi, ${coco} com cocô`);
+  }
+  if (sonos.length) {
+    const min = sonos.reduce((t, e) => t + (e.endAt - e.at) / MS_MIN, 0);
+    itens.push(`😴 dormiu ${fmtMin(min)} em ${sonos.length} soneca${sonos.length > 1 ? 's' : ''}`);
+  }
+  if (meds.length) itens.push(`💊 ${[...new Set(meds.map((e) => e.name))].join(', ')} dado${meds.length > 1 ? 's' : ''}`);
+  const outros = novos.length - feeds.length - fraldas.length - sonos.length - meds.length;
+  if (outros > 0) itens.push(`📝 mais ${outros} registro${outros > 1 ? 's' : ''}`);
+
+  const card = el('div', 'card turno');
+  card.append(el('h3', null, `Enquanto você estava fora · desde ${fmtTime(desde)}`));
+  const lista = el('ul');
+  itens.forEach((t) => lista.append(el('li', null, t)));
+  card.append(lista);
+  const ok = el('button', 'link-btn', 'Entendi');
+  ok.type = 'button';
+  ok.addEventListener('click', () => { turnoDesde = null; render(); });
+  card.append(ok);
+  return card;
+}
+
+/* ================================================================ conquistas da semana */
+
+/** Só o que melhorou: a semana (7 dias até ontem) contra a anterior. */
+function conquistasSemana() {
+  const hoje0 = S.dayBounds()[0];
+  const semana = (ini, fim) => state.events.filter((e) => !e.deleted && e.at >= ini && e.at < fim);
+  const atual = semana(hoje0 - 7 * 24 * MS_HOUR, hoje0);
+  const anterior = semana(hoje0 - 14 * 24 * MS_HOUR, hoje0 - 7 * 24 * MS_HOUR);
+  const maiorSono = (evs) => Math.max(0, ...evs.filter((e) => e.type === 'sleep' && e.endAt).map((e) => (e.endAt - e.at) / MS_MIN));
+  const sonoTotal = (evs) => evs.filter((e) => e.type === 'sleep' && e.endAt).reduce((t, e) => t + (e.endAt - e.at) / MS_MIN, 0) / 7;
+  const out = [];
+  const m1 = maiorSono(atual); const m0 = maiorSono(anterior);
+  if (m1 >= 60 && m0 > 0 && m1 - m0 >= 10) out.push(`Maior sono seguido: ${fmtMin(m1)}, ${fmtMin(m1 - m0)} a mais que na semana anterior`);
+  else if (m1 >= 60 && !m0) out.push(`Maior sono seguido da semana: ${fmtMin(m1)}`);
+  const t1 = sonoTotal(atual); const t0 = sonoTotal(anterior);
+  if (t0 > 0 && t1 - t0 >= 20) out.push(`Dormiu em média ${fmtMin(t1 - t0)} a mais por dia`);
+  const pesos = S.medidas().filter((e) => e.weightKg > 0);
+  if (pesos.length >= 2) {
+    const [a, b] = pesos.slice(-2);
+    const g = Math.round((b.weightKg - a.weightKg) * 1000);
+    if (g > 0 && Date.now() - b.at < 30 * 24 * MS_HOUR) out.push(`Ganhou ${g} g desde ${fmtDate(a.at)}`);
+  }
+  return out;
+}
+
+function renderConquistas() {
+  const caixa = $('#conquistas');
+  caixa.innerHTML = '';
+  const itens = conquistasSemana();
+  if (!itens.length) return;
+  const card = el('div', 'card conquistas');
+  card.append(el('div', 'sleepbar-top', '<span>🏆 Conquistas da semana</span>'));
+  const lista = el('ul');
+  itens.forEach((t) => lista.append(el('li', null, t)));
+  card.append(lista);
+  caixa.append(card);
+}
+
+/** Aos domingos, a primeira conquista aparece no Início (dá para dispensar). */
+function cardConquistaInicio() {
+  if (new Date().getDay() !== 0) return null;
+  const chave = `rotina-bebe:conquista:${new Date().toDateString()}`;
+  if (localStorage.getItem(chave)) return null;
+  const [primeira] = conquistasSemana();
+  if (!primeira) return null;
+  const card = el('div', 'card conquista');
+  card.append(el('div', 'chip tint-lamp', '🏆'));
+  const corpo = el('div', 'prox-b');
+  corpo.append(el('b', null, 'Conquista da semana'), el('p', null, primeira));
+  card.append(corpo);
+  const fechar = el('button', 'icon-btn', '✕');
+  fechar.type = 'button';
+  fechar.setAttribute('aria-label', 'Dispensar');
+  fechar.addEventListener('click', () => { localStorage.setItem(chave, '1'); render(); });
+  card.append(fechar);
+  return card;
+}
+
+/* ================================================================ vacinas */
+
+function vacinasTomadas() {
+  const mapa = new Map();
+  state.events.filter((e) => e.type === 'vaccine' && !e.deleted).forEach((e) => mapa.set(e.vacina, e.at));
+  return mapa;
+}
+
+function vacinasPorGrupo() {
+  if (!state.baby.birth) return [];
+  const lista = VAC.situacao(state.baby.birth, vacinasTomadas());
+  const grupos = [];
+  lista.forEach((v) => {
+    let g = grupos.find((x) => x.meses === v.meses);
+    if (!g) { g = { meses: v.meses, quando: v.quando, itens: [] }; grupos.push(g); }
+    g.itens.push(v);
+  });
+  return grupos;
+}
+
+function eventoVacina(id) {
+  return state.events.find((e) => e.type === 'vaccine' && !e.deleted && e.vacina === id);
+}
+
+/** Marcar (ou corrigir/desmarcar) uma dose. */
+function sheetVacina(v, ev = eventoVacina(v?.id)) {
+  if (!v) return;
+  const padrao = ev ? ev.at : Math.min(Date.now(), v.quando ?? VAC.dataDaIdade(state.baby.birth, v.meses) ?? Date.now());
+  const form = el('form');
+  form.innerHTML = `
+    <p class="muted small">${v.dose} · indicada ${v.meses === 0 ? 'ao nascer' : `aos ${VAC.rotuloIdade(v.meses)}`}. Confira a data na caderneta.</p>
+    <label class="field"><span>Tomou em</span>
+      <input type="date" name="dia" value="${new Date(padrao - new Date(padrao).getTimezoneOffset() * MS_MIN).toISOString().slice(0, 10)}" required></label>
+    <button class="btn btn-primary block" type="submit">${ev ? 'Salvar' : 'Marcar como tomada'}</button>
+    ${ev ? '<button class="btn btn-ghost block" type="button" id="vacDel">Desmarcar</button>' : ''}`;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const at = new Date(`${form.dia.value}T12:00:00`).getTime();
+    if (!Number.isFinite(at)) { toast('Confira a data'); return; }
+    if (ev) S.updateEvent(ev.id, { at });
+    else S.addEvent({ type: 'vaccine', vacina: v.id, at });
+    closeSheet();
+    toast(`${v.nome.split(' (')[0]} marcada`);
+  });
+  const del = form.querySelector('#vacDel');
+  if (del) del.addEventListener('click', () => apagarRegistro(ev, 'Vacina desmarcada'));
+  openSheet(v.nome, form);
+}
+
+function renderVacinas() {
+  const caixa = $('#vacinas');
+  caixa.innerHTML = '';
+  if (!state.baby.birth) {
+    caixa.append(el('p', 'muted small', 'Informe a data de nascimento nos Ajustes (⚙️) para ver o calendário de vacinas.'));
+    return;
+  }
+  const grupos = vacinasPorGrupo();
+  const nenhumaMarcada = !grupos.some((g) => g.itens.some((v) => v.estado === 'tomada'));
+  if (nenhumaMarcada) {
+    caixa.append(el('p', 'muted small', 'Marque as que já foram tomadas olhando a caderneta. Depois o app avisa no Início quando chegar a idade da próxima.'));
+  }
+  // Até a próxima idade com dose pendente, mais uma; o resto fica no "ver tudo".
+  const iProx = grupos.findIndex((g) => g.itens.some((v) => v.estado !== 'tomada'));
+  const limite = iProx < 0 ? grupos.length : iProx + 2;
+  const mais = el('details', 'guia-acc vac-mais');
+  const sum = document.createElement('summary');
+  sum.append(el('div', 'guia-card-txt', '<b>Ver o calendário até 15 meses</b>'), el('span', 'guia-seta', '›'));
+  mais.append(sum);
+  grupos.forEach((g, i) => {
+    const feitas = g.itens.filter((v) => v.estado === 'tomada').length;
+    const card = el('div', `card vac-grupo${g.itens.some((v) => v.estado === 'agora') ? ' is-agora' : ''}`);
+    const topo = el('div', 'vac-topo');
+    topo.append(el('b', null, VAC.rotuloIdade(g.meses)), el('span', null, `${fmtDate(g.quando)} · ${feitas} de ${g.itens.length}`));
+    card.append(topo);
+    if (feitas === g.itens.length && i < iProx) {
+      card.append(el('p', 'vac-resumo', `✓ ${g.itens.map((v) => v.nome.split(' (')[0]).join(', ')}`));
+    } else {
+      g.itens.forEach((v) => {
+        const b = el('button', `vac is-${v.estado}`);
+        b.type = 'button';
+        const sub = v.estado === 'tomada' ? `${v.dose} · tomada em ${fmtDate(v.tomadaEm)}`
+          : v.estado === 'atrasada' ? `${v.dose} · não marcada; confira a caderneta`
+            : v.dose;
+        b.innerHTML = `<span class="vac-check" aria-hidden="true">${v.estado === 'tomada' ? '✓' : ''}</span>`;
+        const corpo = el('span', 'vac-b');
+        corpo.append(el('b', null, v.nome), el('span', null, sub));
+        b.append(corpo);
+        b.setAttribute('aria-label', `${v.nome}, ${sub}`);
+        b.addEventListener('click', () => sheetVacina(v));
+        card.append(b);
+      });
+      const pendentes = g.itens.filter((v) => v.estado !== 'tomada' && (v.quando ?? g.quando) <= Date.now());
+      if (pendentes.length > 1 && g.quando <= Date.now()) {
+        const todas = el('button', 'link-btn', `Marcar as ${pendentes.length} como tomadas em ${fmtDate(g.quando)}`);
+        todas.type = 'button';
+        todas.addEventListener('click', () => {
+          pendentes.forEach((v) => S.addEvent({ type: 'vaccine', vacina: v.id, at: Math.min(Date.now(), (v.quando ?? g.quando) + 12 * MS_HOUR) }));
+          toast(`${pendentes.length} vacinas marcadas`);
+        });
+        card.append(todas);
+      }
+    }
+    (i < limite ? caixa : mais).append(card);
+  });
+  if (mais.children.length > 1) caixa.append(mais);
+  const fonte = el('p', 'disclaimer', `Calendário do SUS conferido em dez/2026 (<a href="${VAC.FONTE_VACINAS}" target="_blank" rel="noopener">gov.br</a>). A caderneta e a unidade de saúde mandam; o calendário muda quase todo ano.`);
+  caixa.append(fonte);
+}
+
+/* ================================================================ relatório de consulta */
+
+function perguntas() {
+  return state.events.filter((e) => e.type === 'question' && !e.deleted);
+}
+
+function dadosConsulta() {
+  const dias = [];
+  for (let i = 1; i <= 14; i += 1) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    dias.push(S.daySummary(d));
+  }
+  const media = (f) => dias.reduce((t, r) => t + f(r), 0) / dias.length;
+  const mamadas = media((r) => r.mamadas);
+  const minMamando = media((r) => r.minutosMamando);
+  return {
+    mamadas, porMamada: mamadas ? minMamando / mamadas : 0,
+    sono: media((r) => r.minutosDormindo), xixis: media((r) => r.xixis), cocos: media((r) => r.cocos),
+  };
+}
+
+function textoConsulta() {
+  const d = dadosConsulta();
+  const nome = state.baby.name || 'Bebê';
+  const idade = fmtAge(state.baby.birth);
+  const linhas = [`${nome}${idade ? ` · ${idade}` : ''} — resumo para a consulta (${new Date().toLocaleDateString('pt-BR')})`, '',
+    'Média dos últimos 14 dias:',
+    `• Mamadas: ${num(d.mamadas, 1)} por dia, ~${fmtMin(d.porMamada)} cada`,
+    `• Sono: ${fmtMin(d.sono)} por dia`,
+    `• Fraldas: ${num(d.xixis, 1)} com xixi e ${num(d.cocos, 1)} com cocô por dia`];
+  const medidas = S.medidas();
+  if (medidas.length) {
+    linhas.push('', 'Crescimento:');
+    medidas.slice(-4).forEach((m) => {
+      const p = m.weightKg > 0 ? CRESC.avaliar('peso', m.weightKg, state.baby.sex, S.ageDays(m.at)) : null;
+      linhas.push(`• ${fmtDate(m.at)}: ${juntar(m.weightKg > 0 ? `${num(m.weightKg, 2)} kg${p ? ` (P${Math.round(p.percentil)})` : ''}` : '', m.heightCm > 0 ? `${num(m.heightCm, 1)} cm` : '')}`);
+    });
+  }
+  const vac = vacinasPorGrupo().flatMap((g) => g.itens);
+  const proxVac = vac.find((v) => v.estado !== 'tomada');
+  if (vac.length) {
+    linhas.push('', `Vacinas marcadas: ${vac.filter((v) => v.estado === 'tomada').length} de ${vac.length} do calendário até 15 meses`);
+    if (proxVac) linhas.push(`Próxima: ${proxVac.nome} (${proxVac.dose}) · ${VAC.rotuloIdade(proxVac.meses)}`);
+  }
+  const abertas = perguntas().filter((q) => !q.done);
+  if (abertas.length) {
+    linhas.push('', 'Perguntas:');
+    abertas.forEach((q) => linhas.push(`• ${q.text}`));
+  }
+  return linhas.join('\n');
+}
+
+function sheetConsulta() {
+  const wrap = el('div', 'consulta');
+  const pre = el('div');
+  const desenhar = () => {
+    pre.innerHTML = '';
+    const d = dadosConsulta();
+    pre.append(el('h4', null, 'Média dos últimos 14 dias'));
+    const ul = el('ul');
+    [`Mamadas: ${num(d.mamadas, 1)} por dia, ~${fmtMin(d.porMamada)} cada`, `Sono: ${fmtMin(d.sono)} por dia`,
+      `Fraldas: ${num(d.xixis, 1)} com xixi e ${num(d.cocos, 1)} com cocô por dia`].forEach((t) => ul.append(el('li', null, t)));
+    pre.append(ul);
+    const peso = S.ultimaMedida('weightKg');
+    if (peso) {
+      const p = CRESC.avaliar('peso', peso.weightKg, state.baby.sex, S.ageDays(peso.at));
+      pre.append(el('h4', null, 'Último peso'));
+      pre.append(el('p', 'small', `${num(peso.weightKg, 2)} kg em ${fmtDate(peso.at)}${p ? ` · P${Math.round(p.percentil)}` : ''}`));
+    }
+    pre.append(el('h4', null, 'Perguntas para o pediatra'));
+    const lista = perguntas();
+    if (!lista.length) pre.append(el('p', 'muted small', 'Anote aqui as dúvidas que surgem durante a semana.'));
+    lista.forEach((q) => {
+      const linha = el('label', `pergunta${q.done ? ' is-feita' : ''}`);
+      const chk = el('input'); chk.type = 'checkbox'; chk.checked = !!q.done;
+      chk.addEventListener('change', () => { S.updateEvent(q.id, { done: chk.checked }); desenhar(); });
+      const txt = el('span'); txt.textContent = q.text;
+      const del = el('button', 'del', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Apagar pergunta');
+      del.addEventListener('click', (e) => { e.preventDefault(); S.removeEvent(q.id); desenhar(); toast('Pergunta apagada', () => { S.restoreEvent(q.id); desenhar(); }); });
+      linha.append(chk, txt, del);
+      pre.append(linha);
+    });
+  };
+  const nova = el('form', 'nova-pergunta');
+  nova.innerHTML = '<input type="text" name="q" placeholder="Ex.: quando começar a dar água?" maxlength="200" aria-label="Nova pergunta"><button class="btn btn-ghost" type="submit">Anotar</button>';
+  nova.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = nova.q.value.trim();
+    if (!t) return;
+    S.addEvent({ type: 'question', text: t, done: false });
+    nova.q.value = '';
+    desenhar();
+  });
+  const compartilhar = el('button', 'btn btn-primary block', 'Compartilhar resumo');
+  compartilhar.type = 'button';
+  compartilhar.addEventListener('click', async () => {
+    const texto = textoConsulta();
+    if (navigator.share) {
+      try { await navigator.share({ text: texto }); return; } catch { /* cancelou: cai no copiar */ }
+    }
+    copiar(texto);
+  });
+  desenhar();
+  wrap.append(pre, nova, compartilhar,
+    el('p', 'muted small', 'Mostre na consulta ou mande para o pediatra. Médias de registros; não é diagnóstico.'));
+  openSheet('Relatório para a consulta', wrap);
+}
+
+/* ================================================================ comida (introdução alimentar) */
+
+const ACEITE = { gostou: '😋 gostou', pouco: '🤏 comeu pouco', recusou: '🙅 recusou' };
+const ALERGENOS = [
+  ['ovo', 'Ovo'], ['leite', 'Leite de vaca'], ['trigo', 'Trigo'], ['amendoim', 'Amendoim'],
+  ['castanhas', 'Castanhas'], ['peixe', 'Peixe'], ['soja', 'Soja'], ['frutos-do-mar', 'Frutos do mar'],
+];
+const ALIMENTOS_SUGERIDOS = ['banana', 'abacate', 'maçã', 'pera', 'mamão', 'manga', 'batata-doce', 'abóbora', 'cenoura',
+  'chuchu', 'abobrinha', 'brócolis', 'feijão', 'arroz', 'carne', 'frango', 'ovo', 'peixe', 'mandioquinha', 'inhame'];
+
+function comidas() {
+  return state.events.filter((e) => e.type === 'food' && !e.deleted);
+}
+
+function sheetComida(ev = null) {
+  const form = el('form');
+  const marcados = new Set(ev?.alergenos || []);
+  form.innerHTML = `
+    <label class="field"><span>Alimento</span>
+      <input type="text" name="food" list="sugestoesComida" value="${ev ? ev.food.replace(/"/g, '&quot;') : ''}" placeholder="Ex.: banana" required autocomplete="off"></label>
+    <datalist id="sugestoesComida">${ALIMENTOS_SUGERIDOS.map((a) => `<option value="${a}">`).join('')}</datalist>
+    <div class="field"><span>Como foi</span>
+      <div class="seg seg-3" role="radiogroup" aria-label="Como foi">
+        ${Object.entries(ACEITE).map(([k, v]) => `<label class="seg-opt"><input type="radio" name="aceitou" value="${k}"${(ev ? ev.aceitou : 'gostou') === k ? ' checked' : ''}><span>${v}</span></label>`).join('')}
+      </div></div>
+    <div class="field"><span>Tem algum destes? (alergênicos)</span>
+      <div class="chips-escolha">${ALERGENOS.map(([k, v]) => `<label><input type="checkbox" name="al" value="${k}"${marcados.has(k) ? ' checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
+    <label class="switch"><span>Teve alguma reação (manchas, inchaço, vômito)?</span>
+      <input type="checkbox" name="reacao"${ev?.reacao ? ' checked' : ''}></label>
+    <label class="field"><span>Observação</span><input type="text" name="nota" value="${ev?.nota ? ev.nota.replace(/"/g, '&quot;') : ''}" maxlength="140" autocomplete="off"></label>
+    <button class="btn btn-primary block" type="submit">Salvar</button>
+    ${ev ? '<button class="btn btn-ghost block" type="button" id="comidaDel">Apagar registro</button>' : ''}`;
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const dados = new FormData(form);
+    const campos = {
+      food: String(dados.get('food') || '').trim().toLowerCase(),
+      aceitou: dados.get('aceitou') || 'gostou',
+      alergenos: dados.getAll('al'),
+      reacao: dados.get('reacao') === 'on',
+      nota: String(dados.get('nota') || '').trim(),
+    };
+    if (!campos.food) { toast('Qual foi o alimento?'); return; }
+    if (ev) S.updateEvent(ev.id, campos);
+    else S.addEvent({ type: 'food', ...campos });
+    closeSheet();
+    toast(campos.reacao ? 'Registrado. Reação: fale com o pediatra antes de oferecer de novo' : 'Alimento registrado');
+  });
+  const del = form.querySelector('#comidaDel');
+  if (del) del.addEventListener('click', () => apagarRegistro(ev));
+  openSheet(ev ? 'Editar alimento' : 'Registrar alimento', form);
+}
+
+function renderComida() {
+  const dias = S.ageDays();
+  const intro = $('#comidaIntro');
+  intro.innerHTML = '';
+  const card = el('div', 'card');
+  const antes = dias != null && dias < 165;
+  card.innerHTML = `<div class="sleepbar-top"><span>🥄 Introdução alimentar</span></div>
+    <p class="small">${antes ? 'Costuma começar por volta dos <strong>6 meses</strong>, com orientação do pediatra. Até lá, leite materno ou fórmula bastam.' : 'Ofereça um alimento novo por vez e observe por alguns dias.'}
+    Comida de verdade, amassada ou em pedaços macios; até 2 anos, nada de açúcar nem mel.</p>
+    <p class="muted small">Base: <a href="https://www.gov.br/saude/pt-br/assuntos/saude-brasil/eu-quero-me-alimentar-melhor/Documentos/pdf/guia-alimentar-para-criancas-brasileiras-menores-de-2-anos.pdf" target="_blank" rel="noopener">Guia Alimentar para Crianças Brasileiras Menores de 2 Anos</a> (Ministério da Saúde). Não é conselho médico.</p>`;
+  intro.append(card);
+
+  const lista = comidas();
+  const al = $('#comidaAlergenos');
+  al.innerHTML = '';
+  const caixa = el('div', 'alergenos');
+  ALERGENOS.forEach(([k, v]) => {
+    const com = lista.filter((e) => (e.alergenos || []).includes(k));
+    const reacao = com.some((e) => e.reacao);
+    const chip = el('span', `alergeno${reacao ? ' is-reacao' : com.length ? ' is-ok' : ''}`, `${reacao ? '⚠️' : com.length ? '✓' : '○'} ${v}`);
+    caixa.append(chip);
+  });
+  al.append(caixa);
+
+  const grupo = new Map();
+  lista.forEach((e) => {
+    const g = grupo.get(e.food) || { vezes: 0, ultimo: e, reacao: false };
+    g.vezes += 1;
+    if (e.at >= g.ultimo.at) g.ultimo = e;
+    g.reacao = g.reacao || !!e.reacao;
+    grupo.set(e.food, g);
+  });
+  const caixaLista = $('#comidaLista');
+  caixaLista.innerHTML = '';
+  if (!grupo.size) caixaLista.append(el('p', 'empty', 'Nenhum alimento registrado ainda.'));
+  [...grupo.entries()].sort((a, b) => b[1].ultimo.at - a[1].ultimo.at).forEach(([food, g]) => {
+    const item = el('div', 'item editavel');
+    item.setAttribute('role', 'button');
+    item.setAttribute('tabindex', '0');
+    item.append(el('div', `emoji tint-${g.reacao ? 'med' : 'leaf'}`, g.reacao ? '⚠️' : '🥄'));
+    const corpo = el('div', 'item-body');
+    const t = el('div', 'item-title'); t.textContent = food;
+    const sub = el('div', 'item-sub');
+    sub.textContent = juntar(`${g.vezes}×`, ACEITE[g.ultimo.aceitou], g.reacao ? 'teve reação' : '');
+    corpo.append(t, sub);
+    item.append(corpo, el('div', 'item-time', fmtDate(g.ultimo.at)));
+    item.addEventListener('click', () => sheetComida(g.ultimo));
+    caixaLista.append(item);
+  });
 }
 
 /* ================================================================ AJUSTES */
@@ -2348,7 +2813,7 @@ function render() {
   $('#topSub').textContent = [nome, idade].filter(Boolean).join(' · ') || 'Rotina do bebê';
 
   if (viewAtual === 'agora') renderAgora();
-  else if (viewAtual === 'remedios') renderRemedios();
+  else if (viewAtual === 'remedios') { renderRemedios(); renderVacinas(); }
   else if (viewAtual === 'atividades') renderAtividades();
   else if (viewAtual === 'evolucao') renderEvolucao();
   else if (viewAtual === 'ajustes') renderAjustes();
@@ -2606,6 +3071,8 @@ function ligarEventos() {
   $('#setBirth').addEventListener('change', (e) => { state.baby.birth = e.target.value; S.save(); });
   $('#setSex').addEventListener('change', (e) => { state.baby.sex = e.target.value; S.save(); });
   $('#btnMedida').addEventListener('click', () => sheetMedida());
+  $('#btnConsulta').addEventListener('click', () => sheetConsulta());
+  $('#btnComida').addEventListener('click', () => sheetComida());
   $('#setInterval').addEventListener('change', (e) => {
     state.settings.feedIntervalMin = Number(e.target.value);
     S.save();
@@ -2640,7 +3107,12 @@ function ligarEventos() {
   $('#sheetBackdrop').addEventListener('click', (e) => { if (e.target.id === 'sheetBackdrop') closeSheet(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { localStorage.setItem(VISTO_KEY, String(Date.now())); return; }
+    checarTurno();
+    render();
+  });
+  setInterval(marcarVisto, 60000);
 }
 
 /* ================================================================ boot */
@@ -2648,6 +3120,7 @@ function ligarEventos() {
 S.onChange(render);
 S.onChange(() => SYNC.triggerSoon());
 ligarEventos();
+checarTurno();
 irPara('agora');
 setInterval(tick, 1000);
 SYNC.start();
