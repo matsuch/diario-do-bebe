@@ -240,14 +240,12 @@ function finalizarMamada() {
 
 /**
  * Card da mamada em andamento: o cronômetro está no centro do relógio e o
- * "Finalizar" na barra de registro; aqui ficam os lados (com o tempo de cada
- * um), a relactação (só se foi usada nas últimas 2 semanas) e o cancelar.
+ * "Finalizar" na barra de registro; aqui ficam os lados (só para marcar qual
+ * está mamando, sem contagem por lado: o tempo que importa é o geral), a
+ * relactação (só se foi usada nas últimas 2 semanas) e o cancelar.
  */
 function cardMamadaAtiva() {
   const f = state.activeFeed;
-  const minPorLado = {};
-  f.segments.forEach((s) => { minPorLado[s.side] = (minPorLado[s.side] || 0) + s.ms; });
-  minPorLado[f.side] = (minPorLado[f.side] || 0) + (Date.now() - f.segStart);
 
   const card = el('div', 'card timer-card feed-card');
   card.append(el('p', 'muted small', juntar('Toque no lado em que está mamando', autorAndamento(f))));
@@ -257,8 +255,7 @@ function cardMamadaAtiva() {
     const b = el('button', `side-btn${f.side === side ? ' is-active' : ''}`);
     b.type = 'button'; b.dataset.side = side;
     b.setAttribute('aria-pressed', f.side === side ? 'true' : 'false');
-    const min = minPorLado[side] ? Math.round(minPorLado[side] / MS_MIN) : 0;
-    b.innerHTML = `${side === 'E' ? 'Esquerdo' : 'Direito'}<span class="side-min">${min} min</span>`;
+    b.textContent = side === 'E' ? 'Esquerdo' : 'Direito';
     b.addEventListener('click', () => { vibrar(); S.switchSide(side); });
     lados.append(b);
   });

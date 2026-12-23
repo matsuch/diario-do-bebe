@@ -92,7 +92,7 @@ export function describeFeed(ev) {
   if (ev.bottle) partes.push('mamadeira');
   const lados = Object.entries(ev.sides || {})
     .filter(([, min]) => min > 0)
-    .map(([side, min]) => `${SIDE_LABEL[side] || side} ${min}min`);
+    .map(([side]) => SIDE_LABEL[side] || side);
   if (lados.length) partes.push(lados.join(' + '));
   return partes.join(' · ') || 'mamada';
 }
