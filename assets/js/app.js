@@ -154,6 +154,13 @@ function irPara(view) {
   if (view === 'remedios') { renderPushTipos(); renderPush(); }
 }
 
+/** Abre a Evolução direto na sub-aba Crescimento (onde moram as vacinas). */
+function irParaCrescimento() {
+  irPara('evolucao');
+  evoAba = 'registro';
+  renderEvolucao();
+}
+
 /* ================================================================ AGORA */
 
 /**
@@ -794,7 +801,7 @@ function renderAgora() {
     linhas.push(linhaProxima({
       emoji: '💉', tint: 'aqua', titulo: `Vacinas ${vacAgora.meses === 0 ? 'ao nascer' : `dos ${VAC.rotuloIdade(vacAgora.meses)}`}`,
       sub: falta.map((v) => v.nome.split(' (')[0]).join(', '),
-      quando: fmtDate(vacAgora.quando), onClick: () => irPara('remedios'),
+      quando: fmtDate(vacAgora.quando), onClick: () => irParaCrescimento(),
     }));
   }
   if (linhas.length) {
@@ -2004,6 +2011,7 @@ const FAIXA_TEXTO = {
 const num = (v, casas = 1) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas });
 
 function renderEvolucao() {
+  renderVacinas();
   $('#view-evolucao').dataset.sub = evoAba;
   $$('.subtab').forEach((b) => {
     const ativa = b.dataset.evo === evoAba;
@@ -2732,7 +2740,7 @@ function render() {
   $('#topSub').textContent = [nome, idade].filter(Boolean).join(' · ') || 'Rotina do bebê';
 
   if (viewAtual === 'agora') renderAgora();
-  else if (viewAtual === 'remedios') { renderRemedios(); renderVacinas(); }
+  else if (viewAtual === 'remedios') renderRemedios();
   else if (viewAtual === 'evolucao') renderEvolucao();
   else if (viewAtual === 'ajustes') renderAjustes();
 }
