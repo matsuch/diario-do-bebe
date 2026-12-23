@@ -427,8 +427,9 @@ try {
 
   // ---- Fase 3 ----
   // vacinas: bebê de 43 dias já passou da idade "ao nascer"; marcar as duas de uma vez.
-  await page.click('.tab[data-view="remedios"]');
-  checar(await page.locator('#vacinas .vac-grupo').count() >= 2, 'calendário de vacinas não apareceu em Alertas');
+  await page.click('.tab[data-view="evolucao"]');
+  await page.click('.subtab[data-evo="registro"]');
+  checar(await page.locator('#vacinas .vac-grupo').count() >= 2, 'calendário de vacinas não apareceu em Crescimento');
   const marcarTodas = page.locator('#vacinas .vac-grupo').first().locator('.link-btn');
   checar(await marcarTodas.count() === 1, 'faltou o atalho "Marcar as 2 como tomadas" das vacinas ao nascer');
   await marcarTodas.click();
