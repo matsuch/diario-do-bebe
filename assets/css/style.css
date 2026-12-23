@@ -511,23 +511,6 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 .guia-acc[open] > summary .guia-seta { transform: rotate(-90deg); }
 .guia-acc[open] { border-color: var(--line); }
 
-/* Atividades: filtro por momento esconde o card (o display da sanfona venceria o [hidden]) */
-.musica[hidden] { display: none; }
-/* os 5 filtros quebram linha em vez de rolar: "Banho" não pode ficar escondido */
-/* filtros de momento numa linha só, rolando de lado (como a régua do Guia) */
-.musica-filtro { flex-wrap: nowrap; }
-
-/* Atividades: player do Spotify (152px é a altura do embed compacto com capa) */
-.musica-spotify {
-  display: block; width: 100%; height: 152px; border: 0;
-  border-radius: 12px; margin-top: var(--sp-tight);
-}
-/* Atividades: letra de música, verso por linha */
-.musica-letra {
-  margin: var(--sp-tight) 0 0; white-space: pre-line;
-  font-size: 15px; font-weight: 600; line-height: 1.6;
-}
-
 /* "quando procurar orientação": borda de atenção sem virar alarme */
 .guia-alerta { border-color: color-mix(in oklab, var(--accent) 26%, var(--line-soft)); }
 .guia-ok {
@@ -825,7 +808,7 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 /* ---------- abas ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(3, 1fr);
   background: color-mix(in oklab, var(--bg) 94%, transparent);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border-top: 1px solid var(--line-soft);

@@ -9,7 +9,6 @@ import * as CRESC from './crescimento.js';
 import * as GUIA from './fases.js';
 import * as PUSH from './push.js';
 import * as SYNC from './sync.js';
-import { MUSICAS, MOMENTOS } from './musicas.js';
 import * as VAC from './vacinas.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -19,7 +18,6 @@ const TITULOS = {
   agora: 'Início',
   remedios: 'Alertas',
   evolucao: 'Evolução',
-  atividades: 'Músicas',
   ajustes: 'Ajustes',
 };
 
@@ -1967,82 +1965,6 @@ function renderGuia() {
   if (regua) centralizarRegua(regua);
 }
 
-/* ================================================================ ATIVIDADES */
-
-let musicasDesenhadas = false;
-
-/**
- * Botão que troca por um player do Spotify embutido, sem sair do app. O iframe só
- * entra no toque: 15 players carregando de cara pesariam a tela e gastariam dados.
- * Sem login Premium no navegador, o Spotify toca só uma prévia de 30 segundos.
- */
-function playerMusica(m) {
-  const btn = el('button', 'btn btn-ghost block musica-play', `▶ Ouvir no Spotify · ${m.artista}`);
-  btn.type = 'button';
-  btn.addEventListener('click', () => {
-    vibrar();
-    const frame = el('iframe', 'musica-spotify');
-    frame.src = `https://open.spotify.com/embed/track/${m.spotify}?utm_source=generator`;
-    frame.title = `${m.titulo} — ${m.artista} no Spotify`;
-    frame.loading = 'lazy';
-    frame.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    btn.replaceWith(frame);
-  });
-  return btn;
-}
-
-/** Mostra só as músicas do momento escolhido (null = todas), sem redesenhar. */
-function filtrarMusicas(momento) {
-  $$('#musicasFiltro .guia-chip').forEach((c) => {
-    const on = (c.dataset.momento || null) === momento;
-    c.classList.toggle('is-on', on);
-    c.setAttribute('aria-pressed', String(on));
-  });
-  $$('#musicasLista .musica').forEach((acc) => {
-    acc.hidden = Boolean(momento) && !acc.dataset.momentos.split(' ').includes(momento);
-  });
-}
-
-/**
- * Músicas em sanfona (mesmo visual das categorias do Guia), desenhadas uma vez,
- * com chips de momento no topo. Filtrar só esconde cards: player aberto e letra
- * expandida continuam onde estavam.
- */
-function renderAtividades() {
-  if (musicasDesenhadas) return;
-  musicasDesenhadas = true;
-  const filtro = $('#musicasFiltro');
-  [{ id: null, rotulo: 'Todas' }, ...MOMENTOS].forEach((mo) => {
-    const chip = el('button', 'guia-chip', mo.emoji ? `${mo.emoji} ${mo.rotulo}` : mo.rotulo);
-    chip.type = 'button';
-    if (mo.id) chip.dataset.momento = mo.id;
-    chip.addEventListener('click', () => { vibrar(); filtrarMusicas(mo.id); });
-    filtro.append(chip);
-  });
-  const lista = $('#musicasLista');
-  MUSICAS.forEach((m) => {
-    const principal = MOMENTOS.find((mo) => mo.id === m.momentos[0]);
-    const acc = el('details', 'guia-acc musica');
-    acc.dataset.momentos = m.momentos.join(' ');
-    const sum = document.createElement('summary');
-    sum.append(el('span', `guia-ic ${principal.tint}`, principal.emoji));
-    const txt = el('div', 'guia-card-txt');
-    const titulo = el('b');
-    titulo.textContent = m.titulo;
-    const rotulos = m.momentos.map((id) => MOMENTOS.find((mo) => mo.id === id).rotulo);
-    if (m.lingua === 'en') rotulos.push('em inglês');
-    txt.append(titulo, el('span', 'guia-prev', rotulos.join(' · ')));
-    sum.append(txt, el('span', 'guia-seta', '›'));
-    const letra = el('p', 'musica-letra');
-    letra.textContent = m.letra;
-    acc.append(sum, playerMusica(m), letra);
-    lista.append(acc);
-  });
-  // De noite (19h às 6h) a lista já abre nas músicas de dormir.
-  const h = new Date().getHours();
-  filtrarMusicas(h >= 19 || h < 6 ? 'dormir' : null);
-}
-
 /* ================================================================ EVOLUÇÃO */
 
 /**
@@ -2814,7 +2736,6 @@ function render() {
 
   if (viewAtual === 'agora') renderAgora();
   else if (viewAtual === 'remedios') { renderRemedios(); renderVacinas(); }
-  else if (viewAtual === 'atividades') renderAtividades();
   else if (viewAtual === 'evolucao') renderEvolucao();
   else if (viewAtual === 'ajustes') renderAjustes();
 }

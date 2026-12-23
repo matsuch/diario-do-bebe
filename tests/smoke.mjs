@@ -256,7 +256,9 @@ try {
 
   // com nascimento e sexo, as curvas da OMS entram e os gráficos ganham meta.
   // 43 dias: passou das 6 semanas, então cocô deixa de ter meta (variação normal).
-  const nasc = new Date(Date.now() - 43 * 86400000).toISOString().slice(0, 10);
+  // Data local (não UTC): à noite no Brasil o UTC já virou o dia e daria 42 dias.
+  const d43 = new Date(Date.now() - 43 * 86400000);
+  const nasc = `${d43.getFullYear()}-${String(d43.getMonth() + 1).padStart(2, '0')}-${String(d43.getDate()).padStart(2, '0')}`;
   await page.click('#btnAjustes');
   await page.fill('#setBirth', nasc);
   await page.selectOption('#setSex', 'female');
@@ -337,43 +339,9 @@ try {
   checar(await page.locator('#view-evolucao #timeline').count() === 0, 'Diário deveria ser 100% gráficos');
   await shot('diario.png');
 
-  // Atividades: 21 músicas numa lista só, com filtro por momento
-  await page.click('.tab[data-view="atividades"]');
-  checar(!(await page.locator('#view-atividades').isHidden()), 'aba Atividades não abriu');
-  checar((await page.textContent('#topTitle')) === 'Músicas', 'título do topo deveria ser Músicas');
-  const visiveis = () => page.locator('#musicasLista .musica:visible').count();
-  checar(await page.locator('#musicasLista .musica').count() === 21, 'deveria ter 21 músicas');
-  // de noite a lista abre em "Dormir" (7 músicas); de dia, em "Todas" (21)
-  const deNoite = await page.evaluate(() => { const h = new Date().getHours(); return h >= 19 || h < 6; });
-  checar(await visiveis() === (deNoite ? 7 : 21), `a lista deveria abrir com ${deNoite ? 7 : 21} músicas`);
-  checar(await page.locator('#musicasFiltro .guia-chip').count() === 5, 'deveria ter Todas + 4 momentos');
-  // de noite a lista já abre em "Dormir"; de dia, em "Todas"
-  const noite = await page.evaluate(() => { const h = new Date().getHours(); return h >= 19 || h < 6; });
-  checar((await page.textContent('#musicasFiltro .guia-chip.is-on')).includes(noite ? 'Dormir' : 'Todas'),
-    `o filtro deveria começar em ${noite ? 'Dormir' : 'Todas'}`);
-  await page.click('#musicasFiltro .guia-chip >> nth=0');
-  for (const [momento, n] of [['dormir', 7], ['acalmar', 6], ['brincar', 13], ['banho', 5]]) {
-    await page.click(`#musicasFiltro [data-momento="${momento}"]`);
-    checar(await visiveis() === n, `filtro ${momento} deveria mostrar ${n} músicas (mostrou ${await visiveis()})`);
-  }
-  await page.click('#musicasFiltro .guia-chip >> nth=0');
-  checar(await visiveis() === 21, 'voltar para Todas deveria mostrar tudo');
-  checar(!(await page.locator('#musicasLista .musica-letra').first().isVisible()), 'a letra deveria começar fechada');
-  await page.click('#musicasLista .musica summary >> nth=0');
-  checar((await page.locator('#musicasLista .musica-letra').first().textContent()).includes('Nana, neném'),
-    'abrir a música deveria mostrar a letra');
-  // o player do Spotify só entra no toque, com a faixa oficial daquela música
-  checar(await page.locator('#view-atividades iframe').count() === 0, 'nenhum player deveria carregar antes do toque');
-  checar(await page.locator('#view-atividades .musica-play').count() === 21, 'toda música deveria ter o botão de ouvir');
-  await page.route('https://open.spotify.com/**', (r) => r.fulfill({ status: 200, body: '' }));
-  await page.click('#musicasLista .musica-play >> nth=0');
-  const src = await page.getAttribute('#musicasLista .musica-spotify', 'src');
-  checar(/^https:\/\/open\.spotify\.com\/embed\/track\/[A-Za-z0-9]{22}/.test(src || ''), `player do Spotify com src errado: ${src}`);
-  // trocar de aba e voltar não pode redesenhar (nem duplicar) a lista
-  await page.click('.tab[data-view="agora"]');
-  await page.click('.tab[data-view="atividades"]');
-  checar(await page.locator('#view-atividades .musica').count() === 21, 'a lista de músicas duplicou');
-  await shot('atividades.png');
+  // Músicas saiu do app (pedido do Matheus): a barra tem 3 abas
+  checar(await page.locator('.tab').count() === 3, 'a barra deveria ter 3 abas (Início, Evolução, Alertas)');
+  checar(await page.locator('.tab[data-view="atividades"], #view-atividades').count() === 0, 'a aba Músicas deveria ter saído');
 
   // Ajustes: a integração com WhatsApp saiu; a previsão da mamada tem dois modos
   await page.click('#btnAjustes');
@@ -445,7 +413,7 @@ try {
     return medidas;
   });
   // o Diário agora é a terceira sub-aba da Evolução: mede ela também
-  for (const [aba, sub] of [['agora'], ['remedios'], ['atividades'], ['evolucao'], ['evolucao', 'diario']]) {
+  for (const [aba, sub] of [['agora'], ['remedios'], ['evolucao'], ['evolucao', 'diario']]) {
     await page.click(`.tab[data-view="${aba}"]`);
     if (sub) await page.click(`.subtab[data-evo="${sub}"]`);
     await page.waitForTimeout(350); // deixa a animação de entrada da view terminar
