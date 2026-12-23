@@ -3,7 +3,7 @@ import * as S from './store.js';
 import { MS_MIN, MS_HOUR, state } from './store.js';
 import {
   countdown, describeFeed, fmtAge, fmtDate, fmtDateTime, fmtGap, fmtMin, fmtTime,
-  fromLocalInput, pad, SIDE_LABEL, toLocalInput,
+  fromLocalInput, pad, toLocalInput,
 } from './format.js';
 import * as CRESC from './crescimento.js';
 import * as GUIA from './fases.js';
@@ -227,15 +227,14 @@ function fmtCrono(ms) {
   return h ? `${h}:${pad(m)}:${pad(seg % 60)}` : `${pad(m)}:${pad(seg % 60)}`;
 }
 
-/** Começa uma mamada aqui mesmo na Home, já no lado sugerido (o oposto da última). */
+/** Começa uma mamada aqui mesmo na Home. */
 function iniciarMamada() {
   if (state.activeFeed) return;
-  const sugerido = S.nextSide();
-  S.startFeed(sugerido || 'E');
+  S.startFeed();
   vibrar();
-  // O cronômetro e os lados ficam no topo: sobe a tela até eles.
+  // O cronômetro fica no topo: sobe a tela até ele.
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  toast(sugerido ? `Mamada iniciada no lado ${SIDE_LABEL[sugerido]}` : 'Mamada iniciada');
+  toast('Mamada iniciada');
 }
 
 /** Encerra a mamada em andamento (botão da barra de registro). */
@@ -247,28 +246,17 @@ function finalizarMamada() {
 
 /**
  * Card da mamada em andamento: o cronômetro está no centro do relógio e o
- * "Finalizar" na barra de registro; aqui ficam os lados (só para marcar qual
- * está mamando, sem contagem por lado: o tempo que importa é o geral), a
- * relactação (só se foi usada nas últimas 2 semanas) e o cancelar.
+ * "Finalizar" na barra de registro; aqui ficam a relactação (só se foi
+ * usada nas últimas 2 semanas) e o cancelar.
  */
 function cardMamadaAtiva() {
   const f = state.activeFeed;
 
-  const card = el('div', 'card timer-card feed-card');
-  card.append(el('p', 'muted small', juntar('Toque no lado em que está mamando', autorAndamento(f))));
+  const relactacao = f.relactation || S.usouRelactacao();
+  // Sem relactação sobra só o cancelar: um link solto, não uma caixa vazia.
+  const card = el('div', relactacao ? 'card timer-card feed-card' : 'timer-card feed-card');
 
-  const lados = el('div', 'side-row');
-  ['E', 'D'].forEach((side) => {
-    const b = el('button', `side-btn${f.side === side ? ' is-active' : ''}`);
-    b.type = 'button'; b.dataset.side = side;
-    b.setAttribute('aria-pressed', f.side === side ? 'true' : 'false');
-    b.textContent = side === 'E' ? 'Esquerdo' : 'Direito';
-    b.addEventListener('click', () => { vibrar(); S.switchSide(side); });
-    lados.append(b);
-  });
-  card.append(lados);
-
-  if (f.relactation || S.usouRelactacao()) {
+  if (relactacao) {
     const sw = el('label', 'switch');
     const chk = el('input'); chk.type = 'checkbox'; chk.checked = !!f.relactation;
     chk.addEventListener('change', () => S.setFeedRelactation(chk.checked));
@@ -363,7 +351,7 @@ function heroFoco() {
   const f = state.activeFeed;
   if (f) {
     return {
-      label: `Mamando · ${SIDE_LABEL[f.side] || ''}`.trim(), big: fmtCrono(Date.now() - f.startAt), tone: 'lamp',
+      label: 'Mamando', big: fmtCrono(Date.now() - f.startAt), tone: 'lamp',
       sub: juntar(`desde ${fmtTime(f.startAt)}`, autorAndamento(f)),
     };
   }
@@ -936,7 +924,7 @@ function subtituloEvento(ev) {
   if (ev.ongoing) {
     const decorrido = fmtGap(Date.now() - ev.at);
     const quem = autorAndamento(ev);
-    if (ev.type === 'feed') return juntar(decorrido, `lado ${SIDE_LABEL[ev.lastSide] || '—'}`, quem);
+    if (ev.type === 'feed') return juntar(decorrido, quem);
     if (ev.type === 'burp') return juntar(decorrido, `no colo · meta ${BURP_TARGET_MIN}min`, quem);
     return juntar(`dormindo há ${decorrido}`, quem);
   }
@@ -1041,33 +1029,6 @@ function linhaEvento(ev) {
 
 /* ================================================================ MAMADA */
 
-/** Que opção de lado mostrar no editor de uma mamada já salva. */
-function ladoDaMamada(ev) {
-  if (ev.bottle) return 'mamadeira';
-  const lados = Object.entries(ev.sides || {}).filter(([, min]) => min > 0);
-  if (lados.length > 1) return 'ambos';
-  if (lados.length === 1) return lados[0][0];
-  return ev.lastSide || 'ambos';
-}
-
-/**
- * Traduz "lado + duração" nos campos do evento. Em "os dois", mantém a
- * proporção que já estava registrada; sem essa informação, não inventa a
- * divisão (fica só a duração total, como sempre foi no registro manual).
- */
-function ladosDaMamada(side, min, ev = null) {
-  if (side === 'E' || side === 'D') return { sides: { [side]: min }, lastSide: side, bottle: false };
-  if (side === 'mamadeira') return { sides: {}, lastSide: null, bottle: true };
-  const e = (ev && ev.sides && ev.sides.E) || 0;
-  const d = (ev && ev.sides && ev.sides.D) || 0;
-  const anterior = ev ? ev.lastSide || null : null;
-  if (e + d > 0) {
-    const parteE = Math.round((min * e) / (e + d));
-    return { sides: { E: parteE, D: min - parteE }, lastSide: anterior, bottle: false };
-  }
-  return { sides: {}, lastSide: anterior, bottle: false };
-}
-
 /** Registrar (ev = null) ou editar uma mamada já concluída. */
 /**
  * Atalhos de toque para um campo de data/hora ("agora", "há 15 min"...) ou de
@@ -1095,10 +1056,6 @@ function sheetMamada(ev = null) {
   const minAtual = ev
     ? ev.durationMin || Math.max(1, Math.round(((ev.endAt || ev.at) - ev.at) / MS_MIN))
     : 20;
-  const ladoAtual = ev ? ladoDaMamada(ev) : (S.nextSide() || 'E');
-  const opcoes = [['E', 'Esquerdo'], ['D', 'Direito'], ['ambos', 'Os dois'], ['mamadeira', 'Mamadeira']]
-    .map(([v, rotulo]) => `<label class="seg-opt"><input type="radio" name="side" value="${v}"${v === ladoAtual ? ' checked' : ''}><span>${rotulo}</span></label>`)
-    .join('');
   const mostraRelact = (ev && ev.relactation) || S.usouRelactacao();
   const form = el('form');
   form.innerHTML = `
@@ -1106,8 +1063,8 @@ function sheetMamada(ev = null) {
       <input type="datetime-local" name="at" value="${toLocalInput(inicio)}" required></label>
     <label class="field"><span>Duração (minutos)</span>
       <input type="number" name="min" value="${minAtual}" min="1" max="240" inputmode="numeric" required></label>
-    <div class="field"><span>Lado</span>
-      <div class="seg seg-4" role="radiogroup" aria-label="Lado">${opcoes}</div></div>
+    <label class="switch"><span>Mamadeira</span>
+      <input type="checkbox" name="bottle"${ev && ev.bottle ? ' checked' : ''}></label>
     ${mostraRelact ? `<label class="switch"><span>Relactação</span>
       <input type="checkbox" name="relactation"${ev && ev.relactation ? ' checked' : ''}></label>` : ''}
     <button class="btn btn-primary block" type="submit">Salvar mamada</button>
@@ -1120,7 +1077,7 @@ function sheetMamada(ev = null) {
     const min = Math.max(1, Number(dados.get('min')) || 1);
     const campos = {
       at, endAt: at + min * MS_MIN, durationMin: min,
-      ...ladosDaMamada(dados.get('side'), min, ev),
+      bottle: dados.get('bottle') === 'on',
       relactation: dados.get('relactation') === 'on',
     };
     if (ev) S.updateEvent(ev.id, campos);
@@ -2252,8 +2209,7 @@ function cardTurno() {
   const itens = [];
   if (feeds.length) {
     const ult = feeds[feeds.length - 1];
-    const lado = ult.lastSide ? `, lado ${SIDE_LABEL[ult.lastSide]}` : '';
-    itens.push(`🍼 ${feeds.length} mamada${feeds.length > 1 ? 's' : ''} · última às ${fmtTime(ult.at)}${lado}`);
+    itens.push(`🍼 ${feeds.length} mamada${feeds.length > 1 ? 's' : ''} · última às ${fmtTime(ult.at)}`);
   }
   if (fraldas.length) {
     const xixi = fraldas.filter((e) => e.kind !== 'cocô').length;

@@ -49,14 +49,7 @@ export async function iniciarMamada(sql, body, now = Date.now()) {
   const perfil = fam[0].profile || null;
   const tz = perfil?.settings?.reminders?.tzOffsetMin ?? -180;
 
-  const ultima = await sql`
-    select data from events
-    where family_key = ${key} and not deleted and data->>'type' = 'feed'
-      and data->>'lastSide' in ('E', 'D')
-    order by (data->>'at')::float8 desc
-    limit 1`;
-  const ultimaMamada = ultima[0]?.data || null;
-  const feed = novaMamada({ now, ultimaMamada, quem: body.quem });
+  const feed = novaMamada({ now, quem: body.quem });
 
   // Só grava se não tiver mamada rodando (linha ausente ou data null), numa
   // consulta só: dois toques seguidos não reiniciam o cronômetro.
@@ -75,7 +68,7 @@ export async function iniciarMamada(sql, body, now = Date.now()) {
 
   await avisarInicios(sql, key, { feed: null }, [{ kind: 'feed', data: feed }], null, perfil)
     .catch((err) => console.error('aviso de início (atalho) falhou:', err));
-  return { status: 200, msg: mensagemIniciada(feed, { tzOffsetMin: tz, sugerido: !!ultimaMamada }) };
+  return { status: 200, msg: mensagemIniciada(feed, { tzOffsetMin: tz }) };
 }
 
 export default async function handler(req, res) {

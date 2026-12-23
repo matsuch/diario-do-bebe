@@ -631,16 +631,7 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 .timer-card.is-done .timer { color: var(--diaper); }
 .burp-meta { margin: -8px 0 14px; font-size: 13px; color: var(--muted); font-weight: 700; }
 .burp-meta.is-done { color: var(--diaper); }
-.feed-card > p { margin: 0 0 12px; }
 .feed-card .switch { margin-top: 8px; }
-.side-row { display: flex; gap: 10px; }
-.side-btn {
-  flex: 1; padding: 17px 8px; border-radius: var(--r-md); cursor: pointer;
-  border: 1px solid var(--line); background: var(--surface-2); font-weight: 800; font-size: 16px;
-  transition: transform .1s ease, background .15s ease;
-}
-.side-btn:active { transform: scale(.97); }
-.side-btn.is-active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 
 /* ação secundária discreta (ex.: "Cancelar mamada"): texto, longe do botão principal */
 .link-btn {
@@ -681,10 +672,8 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
   font-weight: 700; font-size: 14px; cursor: pointer;
 }
 .atalho.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.seg.seg-4 { grid-template-columns: repeat(4, 1fr); }
 .seg.seg-3 { grid-template-columns: repeat(3, 1fr); }
 .seg-3 .seg-opt span { font-size: 13px; padding: 6px 2px; }
-.seg-4 .seg-opt span { font-size: 13px; padding: 6px 2px; }
 
 /* Primeiro uso */
 .boas-vindas h3 { font-size: 18px; margin-bottom: 4px; }

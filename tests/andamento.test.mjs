@@ -8,7 +8,7 @@
 import assert from 'node:assert';
 import {
   state, addEvent, daySummary, ongoingEvents, setOngoingStart, cancelOngoing,
-  sleepMinutesInDay, sleepSegmentsInDay, startFeed, switchSide, ONGOING_ID, MS_MIN,
+  sleepMinutesInDay, sleepSegmentsInDay, startFeed, finishFeed, ONGOING_ID, MS_MIN,
 } from '../assets/js/store.js';
 
 let falhas = 0;
@@ -109,32 +109,22 @@ teste('início no futuro é preso em agora', () => {
   assert.ok(Math.abs(aplicado - Date.now()) < 2000, 'deveria virar "agora"');
 });
 
-teste('mamada: mudar o início mantém os minutos por lado batendo com o total', () => {
+teste('mamada: mudar o início muda a duração, e nada de lado é gravado', () => {
   limpar();
-  startFeed('E');
-  const f = state.activeFeed;
-  // simula 10 min no esquerdo e 5 min no direito
-  f.startAt -= 15 * MS_MIN;
-  f.segments = [{ side: 'E', ms: 10 * MS_MIN }];
-  f.segStart = Date.now() - 5 * MS_MIN;
-
-  setOngoingStart('feed', f.startAt - 20 * MS_MIN); // começou 20 min mais cedo
-  const ev = ongoingEvents().find((e) => e.ongoing === 'feed');
-  const soma = Object.values(ev.sides).reduce((t, m) => t + m, 0);
-  assert.ok(Math.abs(soma - ev.durationMin) <= 1,
-    `lados (${soma}min) e duração (${ev.durationMin}min) deveriam fechar`);
-  assert.ok(ev.sides.E >= 29, `o tempo a mais deveria ir para o lado daquele trecho: ${JSON.stringify(ev.sides)}`);
+  startFeed();
+  setOngoingStart('feed', Date.now() - 20 * MS_MIN);
+  assert.equal(ongoingEvents().find((e) => e.ongoing === 'feed').durationMin, 20);
+  const ev = finishFeed();
+  assert.equal(ev.durationMin, 20);
+  assert.ok(!('sides' in ev) && !('lastSide' in ev), JSON.stringify(ev));
 });
 
-teste('mamada em andamento mostra os dois lados depois da troca', () => {
+teste('mamada começada por um celular na versão antiga (com lado) finaliza normal', () => {
   limpar();
-  startFeed('E');
-  state.activeFeed.startAt -= 20 * MS_MIN;
-  state.activeFeed.segStart -= 20 * MS_MIN;
-  switchSide('D');
-  const ev = ongoingEvents().find((e) => e.ongoing === 'feed');
-  assert.equal(ev.lastSide, 'D');
-  assert.ok(ev.sides.E >= 19, `esquerdo deveria ter ~20min: ${JSON.stringify(ev.sides)}`);
+  const agora = Date.now();
+  state.activeFeed = { startAt: agora - 12 * MS_MIN, side: 'E', segments: [{ side: 'D', ms: 1 }], segStart: agora };
+  const ev = finishFeed();
+  assert.equal(ev.durationMin, 12);
 });
 
 teste('cancelar um registro em andamento não deixa nada no histórico', () => {

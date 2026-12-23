@@ -24,7 +24,7 @@ celulares e avisos automáticos são opcionais.
 | Tela | Para quê |
 |---|---|
 | **Início** | Próxima mamada e próximas doses com contagem regressiva; **janela de sono / próxima soneca** por idade; e o **sono do dia vs. recomendado**. **Barra de registro fixa acima das abas**, na altura do polegar: Mamada (vira "Finalizar" com o tempo correndo), Fralda (xixi, cocô ou os dois) e Dormiu/Acordou. Durante a mamada ou a soneca, o centro do relógio vira o cronômetro. Alertas só aparecem quando vencem nas próximas 2h. Embaixo, os **registros** do dia com navegação entre dias, **"Agenda do dia"** (projeta os horários das próximas 24h) e **"Copiar resumo"** para mandar no WhatsApp ou mostrar no pediatra. Mamada, sono e arroto aparecem na lista **em andamento** desde que o cronômetro começa (e já contam nos números do dia — mamadas, tempo mamando, xixis, cocôs e sono —, que vão se ajustando). **Todo registro é editável** — no que está em andamento, só o início (e, na mamada, a relactação); cancelar o cronômetro ou apagar um registro mostra **"Desfazer"** no aviso, em vez de perguntar "tem certeza?". |
-| **Mamada** | Cronômetro com lado esquerdo/direito, troca de lado no meio da mamada e sugestão de qual peito oferecer na próxima. Um interruptor de **relactação** marca a mamada feita com sonda no peito — ela ganha uma etiqueta na lista de registros e dá para ligar/desligar ao editar. Também dá para registrar uma mamada que já passou. |
+| **Mamada** | Cronômetro com o tempo total da mamada. Um interruptor de **relactação** marca a mamada feita com sonda no peito — ela ganha uma etiqueta na lista de registros e dá para ligar/desligar ao editar. Também dá para registrar uma mamada que já passou, inclusive de mamadeira. |
 | **Sono** | Cronômetro dedicado; janela de sono por idade prevê a próxima soneca; **relógio do dia (24h)** na Início mostra sono × mamadas ao voltar para um dia anterior. O **total recomendado por 24h** segue o consenso da **AASM 2016** (endossado pela AAP), com a faixa de 0–3 meses vinda da **NSF 2015** — a AASM não recomenda abaixo de 4 meses. Já a **janela de sono não tem fonte oficial**: nenhuma diretriz define "wake window", então ela é uma heurística conferida contra o sono total recomendado e contra as médias de sonecas de **Galland 2012**. As fontes e o invariante estão no topo do bloco de sono em `assets/js/store.js`. **Referências gerais por idade — não é conselho médico.** |
 | **Remédios** | Cada remédio com seu intervalo. "Tomei agora" recalcula a próxima dose sozinho. Já vem com Cefalexina 6h, Paracetamol 8h e Profenid 12h — é só editar ou apagar. |
 | **Diário** | Só gráficos: os números de hoje e três barras dos **últimos 7 dias** — sono, xixis e cocôs — com o valor de cada dia rotulado. |
@@ -97,7 +97,7 @@ A cada `git push` na branch principal, a Vercel republica sozinha.
 ## Atalho do iPhone: começar a mamada sem abrir o app
 
 `POST /api/atalho` com `{"familyCode": "...", "quem": "Matheus"}` começa uma mamada
-(igual ao botão da Início, já no lado sugerido) e responde um texto curto para o Atalho
+(igual ao botão da Início) e responde um texto curto para o Atalho
 mostrar numa notificação. Se já tem mamada rodando, não reinicia: só diz desde quando.
 Os outros aparelhos recebem o aviso "começou uma mamada" e veem o cronômetro ao abrir o app.
 O código da família vai no corpo e fica guardado só no Atalho, no iPhone; nunca no repositório.
