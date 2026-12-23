@@ -84,15 +84,9 @@ export function fromLocalInput(valor) {
   return Number.isNaN(ts) ? null : ts;
 }
 
-export const SIDE_LABEL = { E: 'esquerdo', D: 'direito' };
-
 export function describeFeed(ev) {
   const partes = [];
   if (ev.durationMin) partes.push(fmtMin(ev.durationMin));
   if (ev.bottle) partes.push('mamadeira');
-  const lados = Object.entries(ev.sides || {})
-    .filter(([, min]) => min > 0)
-    .map(([side]) => SIDE_LABEL[side] || side);
-  if (lados.length) partes.push(lados.join(' + '));
   return partes.join(' · ') || 'mamada';
 }

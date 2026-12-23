@@ -71,13 +71,12 @@ try {
   checar((await page.locator('#medidaGrid .measure-val').allTextContents()).every((t) => t.trim() === '—'),
     'peso e altura deveriam estar vazios antes de qualquer medida');
 
-  // mamada cronometrada com troca de lado (tudo na própria Home, sem trocar de tela)
+  // mamada cronometrada (tudo na própria Home, sem trocar de tela)
   await page.click('.tab[data-view="agora"]');
   await page.click('.quick[data-quick="mamada"]');
   checar(await page.locator('#view-agora').isVisible(), 'iniciar mamada não deveria sair da Home');
   await page.waitForTimeout(1100);
-  await page.click('.side-btn[data-side="D"]');
-  await page.waitForTimeout(600);
+  checar(!/esquerdo|direito|lado/i.test(await page.textContent('#view-agora')), 'a mamada não deveria mais falar em lado');
   await shot('mamada.png');
   // o cronômetro mora no centro do relógio e o "Finalizar" na barra de registro
   checar(/^\d\d:\d\d$/.test((await page.textContent('#hero .hero-big')).trim()), 'o centro do relógio deveria mostrar o cronômetro da mamada');
@@ -88,8 +87,11 @@ try {
   // mamada registrada à mão
   await page.click('#btnFeedManual');
   await page.fill('#sheetBody input[name="min"]', '18');
+  await page.check('#sheetBody input[name="bottle"]');
+  await shot('mamada-manual.png');
   await page.click('#sheetBody button[type="submit"]');
   checar(await page.locator('#timeline .item', { hasText: 'Mamada' }).count() === 2, 'mamada manual não entrou na lista');
+  checar(await page.locator('#timeline .item', { hasText: 'mamadeira' }).count() === 1, 'mamadeira não apareceu na lista');
 
   // registros rápidos
   await page.click('.tab[data-view="agora"]');

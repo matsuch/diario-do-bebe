@@ -49,7 +49,7 @@ function estadoInicial() {
     // perfil sincronizado: é por aparelho, e viaja junto do cronômetro em
     // andamento para o outro celular saber quem começou a mamada/soneca.
     device: { name: '' },
-    activeFeed: null,   // { startAt, side, segments: [{side, min}], relactation, by }
+    activeFeed: null,   // { startAt, relactation, by }
     activeSleep: null,  // { startAt, by }
     activeBurp: null,   // { startAt, by } — cronômetro de arroto
   };
@@ -174,13 +174,6 @@ export function nextFeedAt() {
   return (ultima.endAt || ultima.at) + state.settings.feedIntervalMin * MS_MIN;
 }
 
-/** Sugere o lado a oferecer: o contrário do último que mamou mais tempo. */
-export function nextSide() {
-  const ultima = lastEvent('feed', (e) => e.lastSide === 'E' || e.lastSide === 'D');
-  if (!ultima) return null;
-  return ultima.lastSide === 'E' ? 'D' : 'E';
-}
-
 /** Apelido deste aparelho, para marcar quem começou o cronômetro. */
 export function deviceName() {
   return String(state.device?.name || '').trim();
@@ -191,18 +184,10 @@ export function setDeviceName(nome) {
   save();
 }
 
-export function startFeed(side) {
-  state.activeFeed = { startAt: Date.now(), side, segments: [], segStart: Date.now(), by: deviceName() };
-  save();
-}
-
-export function switchSide(side) {
-  const f = state.activeFeed;
-  if (!f || f.side === side) return;
-  const agora = Date.now();
-  f.segments.push({ side: f.side, ms: agora - f.segStart });
-  f.side = side;
-  f.segStart = agora;
+export function startFeed() {
+  // `segments` vazio: um celular ainda na versão antiga (que contava por lado)
+  // precisa do campo para conseguir finalizar uma mamada começada aqui.
+  state.activeFeed = { startAt: Date.now(), segments: [], by: deviceName() };
   save();
 }
 
@@ -210,19 +195,12 @@ export function finishFeed() {
   const f = state.activeFeed;
   if (!f) return null;
   const agora = Date.now();
-  const segmentos = [...f.segments, { side: f.side, ms: agora - f.segStart }];
-  const porLado = segmentos.reduce((acc, s) => {
-    acc[s.side] = (acc[s.side] || 0) + s.ms;
-    return acc;
-  }, {});
   state.activeFeed = null;
   return addEvent({
     type: 'feed',
     at: f.startAt,
     endAt: agora,
     durationMin: Math.max(1, Math.round((agora - f.startAt) / MS_MIN)),
-    sides: Object.fromEntries(Object.entries(porLado).map(([k, ms]) => [k, Math.round(ms / MS_MIN)])),
-    lastSide: f.side,
     relactation: !!f.relactation,
   });
 }
@@ -297,14 +275,6 @@ export const ONGOING_ID = {
   burp: 'andamento-arroto',
 };
 
-/** Minutos por lado da mamada em andamento, contando o lado atual até agora. */
-function ladosAtivos(f, agora) {
-  const porLado = {};
-  (f.segments || []).forEach((s) => { porLado[s.side] = (porLado[s.side] || 0) + s.ms; });
-  if (f.segStart) porLado[f.side] = (porLado[f.side] || 0) + Math.max(0, agora - f.segStart);
-  return Object.fromEntries(Object.entries(porLado).map(([lado, ms]) => [lado, Math.round(ms / MS_MIN)]));
-}
-
 /** Os cronômetros em andamento como eventos virtuais (mesma forma dos salvos). */
 export function ongoingEvents(agora = Date.now()) {
   const lista = [];
@@ -313,7 +283,7 @@ export function ongoingEvents(agora = Date.now()) {
     lista.push({
       id: ONGOING_ID.feed, type: 'feed', ongoing: 'feed', at: f.startAt, endAt: null,
       durationMin: Math.round(Math.max(0, agora - f.startAt) / MS_MIN),
-      sides: ladosAtivos(f, agora), lastSide: f.side, relactation: !!f.relactation, by: f.by || '',
+      relactation: !!f.relactation, by: f.by || '',
     });
   }
   if (state.activeSleep) {
@@ -334,9 +304,7 @@ export function ongoingEvents(agora = Date.now()) {
 
 /**
  * Muda o início de um cronômetro em andamento — a única coisa editável antes de
- * encerrar. Início no futuro não existe, então fica preso em "agora". Na mamada,
- * o tempo que entra (ou sai) vai para o lado que estava mamando naquele trecho,
- * para os minutos por lado continuarem fechando com a duração total.
+ * encerrar. Início no futuro não existe, então fica preso em "agora".
  */
 export function setOngoingStart(tipo, at) {
   if (!Number.isFinite(at)) return null;
@@ -347,11 +315,7 @@ export function setOngoingStart(tipo, at) {
   } else if (tipo === 'burp' && state.activeBurp) {
     state.activeBurp.startAt = inicio;
   } else if (tipo === 'feed' && state.activeFeed) {
-    const f = state.activeFeed;
-    const delta = inicio - f.startAt; // > 0 = começou mais tarde, ou seja, menos tempo
-    f.startAt = inicio;
-    if (f.segments && f.segments.length) f.segments[0].ms = Math.max(0, f.segments[0].ms - delta);
-    else f.segStart = Math.min(Math.max(inicio, (f.segStart || inicio) + delta), agora);
+    state.activeFeed.startAt = inicio;
   } else {
     return null;
   }
