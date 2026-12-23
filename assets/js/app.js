@@ -2438,7 +2438,7 @@ function eventoVacina(id) {
 /** Marcar (ou corrigir/desmarcar) uma dose. */
 function sheetVacina(v, ev = eventoVacina(v?.id)) {
   if (!v) return;
-  const padrao = ev ? ev.at : Math.min(Date.now(), Math.max(VAC.dataDaIdade(state.baby.birth, v.meses) || Date.now(), 0));
+  const padrao = ev ? ev.at : Math.min(Date.now(), v.quando ?? VAC.dataDaIdade(state.baby.birth, v.meses) ?? Date.now());
   const form = el('form');
   form.innerHTML = `
     <p class="muted small">${v.dose} · indicada ${v.meses === 0 ? 'ao nascer' : `aos ${VAC.rotuloIdade(v.meses)}`}. Confira a data na caderneta.</p>
@@ -2502,12 +2502,12 @@ function renderVacinas() {
         b.addEventListener('click', () => sheetVacina(v));
         card.append(b);
       });
-      const pendentes = g.itens.filter((v) => v.estado !== 'tomada');
+      const pendentes = g.itens.filter((v) => v.estado !== 'tomada' && (v.quando ?? g.quando) <= Date.now());
       if (pendentes.length > 1 && g.quando <= Date.now()) {
         const todas = el('button', 'link-btn', `Marcar as ${pendentes.length} como tomadas em ${fmtDate(g.quando)}`);
         todas.type = 'button';
         todas.addEventListener('click', () => {
-          pendentes.forEach((v) => S.addEvent({ type: 'vaccine', vacina: v.id, at: g.quando + 12 * MS_HOUR }));
+          pendentes.forEach((v) => S.addEvent({ type: 'vaccine', vacina: v.id, at: Math.min(Date.now(), (v.quando ?? g.quando) + 12 * MS_HOUR) }));
           toast(`${pendentes.length} vacinas marcadas`);
         });
         card.append(todas);

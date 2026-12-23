@@ -32,9 +32,12 @@ export const VACINAS = [
 
   { id: 'penta-3', meses: 6, nome: 'Penta (DTP + Hib + Hepatite B)', dose: '3ª dose' },
   { id: 'vip-3', meses: 6, nome: 'Poliomielite inativada (VIP)', dose: '3ª dose' },
-  { id: 'gripe-1', meses: 6, nome: 'Influenza (gripe)', dose: '1ª dose; a 2ª vem 30 dias depois na primeira vez' },
+  { id: 'gripe-1', meses: 6, nome: 'Influenza (gripe)', dose: '1ª dose' },
   { id: 'covid-1', meses: 6, nome: 'Covid-19', dose: '1ª dose' },
 
+  // Na primeira vacinação contra a gripe são 2 doses com 30 dias entre elas:
+  // a data da 2ª sai da 1ª marcada (`depois`); sem ela, conta 30 dias dos 6 meses.
+  { id: 'gripe-2', meses: 7, nome: 'Influenza (gripe)', dose: '2ª dose, 30 dias após a 1ª', depois: { id: 'gripe-1', dias: 30 } },
   { id: 'covid-2', meses: 7, nome: 'Covid-19', dose: '2ª dose' },
 
   { id: 'covid-3', meses: 9, nome: 'Covid-19', dose: '3ª dose' },
@@ -59,10 +62,14 @@ export function rotuloIdade(meses) {
 /** Dia (timestamp, meia-noite local) em que o bebê completa `meses` meses. */
 export function dataDaIdade(birth, meses) {
   if (!birth) return null;
-  const d = new Date(`${birth}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return null;
-  d.setMonth(d.getMonth() + meses);
-  return d.getTime();
+  const nasc = new Date(`${birth}T00:00:00`);
+  if (Number.isNaN(nasc.getTime())) return null;
+  // Nascido dia 31: o "mesversário" num mês de 30 dias cai no último dia dele,
+  // não no dia 1º do mês seguinte (o que setMonth faria sozinho).
+  const alvo = new Date(nasc.getFullYear(), nasc.getMonth() + meses, 1);
+  const ultimo = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(nasc.getDate(), ultimo));
+  return alvo.getTime();
 }
 
 /**
@@ -73,7 +80,11 @@ export function dataDaIdade(birth, meses) {
 export function situacao(birth, tomadas, agora = Date.now()) {
   const DIA = 86400000;
   return VACINAS.map((v) => {
-    const quando = dataDaIdade(birth, v.meses);
+    let quando = dataDaIdade(birth, v.meses);
+    if (v.depois) {
+      const base = tomadas.get(v.depois.id) ?? dataDaIdade(birth, VACINAS.find((x) => x.id === v.depois.id).meses);
+      if (base != null) quando = base + v.depois.dias * DIA;
+    }
     let estado = 'futura';
     if (tomadas.has(v.id)) estado = 'tomada';
     else if (quando != null && agora - quando > 30 * DIA) estado = 'atrasada';
