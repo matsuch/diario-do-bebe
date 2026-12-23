@@ -641,7 +641,6 @@ body.com-dock { padding-bottom: calc(var(--tabbar-h) + var(--dock-h) + 14px); }
 }
 .side-btn:active { transform: scale(.97); }
 .side-btn.is-active { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
-.side-btn .side-min { display: block; font-size: 12px; font-weight: 700; opacity: .75; margin-top: 2px; }
 
 /* ação secundária discreta (ex.: "Cancelar mamada"): texto, longe do botão principal */
 .link-btn {
