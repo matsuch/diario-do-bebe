@@ -94,6 +94,15 @@ celular**; a *Agenda do dia* ajuda a acertar os horários.
 
 A cada `git push` na branch principal, a Vercel republica sozinha.
 
+## Atalho do iPhone: começar a mamada sem abrir o app
+
+`POST /api/atalho` com `{"familyCode": "...", "quem": "Matheus"}` começa uma mamada
+(igual ao botão da Início, já no lado sugerido) e responde um texto curto para o Atalho
+mostrar numa notificação. Se já tem mamada rodando, não reinicia: só diz desde quando.
+Os outros aparelhos recebem o aviso "começou uma mamada" e veem o cronômetro ao abrir o app.
+O código da família vai no corpo e fica guardado só no Atalho, no iPhone; nunca no repositório.
+Para disparar com dois toques nas costas: Ajustes → Acessibilidade → Toque → Toque Atrás.
+
 ## Avisos automáticos (cron)
 
 A função `api/cron.js` calcula, a partir do estado sincronizado da rotina, quais
