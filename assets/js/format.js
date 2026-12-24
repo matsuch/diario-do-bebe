@@ -87,6 +87,8 @@ export function fromLocalInput(valor) {
 export function describeFeed(ev) {
   const partes = [];
   if (ev.durationMin) partes.push(fmtMin(ev.durationMin));
+  const fim = ev.endAt || (ev.durationMin ? ev.at + ev.durationMin * 60000 : null);
+  if (fim) partes.push(`até ${fmtTime(fim)}`);
   if (ev.bottle) partes.push('mamadeira');
   return partes.join(' · ') || 'mamada';
 }
