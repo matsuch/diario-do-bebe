@@ -3,11 +3,12 @@
  *
  *   GET                                         -> { publicKey }  (chave VAPID pública)
  *   POST { action:'subscribe', familyCode, subscription, device, prefs }
- *        prefs = { previsao, inicio, salto } — os checkboxes de Alertas deste aparelho
+ *        prefs = { previsao, inicio, salto, sono, sonoMin } — os checkboxes de Alertas deste aparelho
+ *        (sonoMin: minutos de sono até o aviso de 'sono', padrão 25)
  *   POST { action:'unsubscribe', endpoint }
  *   POST { action:'test', familyCode, endpoint } -> manda um aviso de teste só pra esse aparelho
  *
- * Os avisos de verdade saem do /api/cron (mamada/soneca prevista, salto) e do
+ * Os avisos de verdade saem do /api/cron (mamada/soneca prevista, salto, sono profundo) e do
  * /api/sync (alguém começou uma mamada/soneca), para os aparelhos que os marcaram.
  */
 import { neon } from '@neondatabase/serverless';

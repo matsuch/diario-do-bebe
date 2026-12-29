@@ -367,9 +367,19 @@ try {
   await page.click('.tab[data-view="remedios"]');
   checar(await page.locator('#pushToggle').isVisible(), 'botão de ativar notificações não apareceu em Alertas');
   await page.waitForFunction(() => !document.querySelector('#pushStatus').textContent.includes('—'));
-  // três tipos de aviso, um checkbox cada, todos marcados por padrão e salvos no aparelho
+  // quatro tipos de aviso, um checkbox cada, todos marcados por padrão e salvos no aparelho
   const tipos = await page.$$eval('#pushTipos input[type="checkbox"]', (xs) => xs.map((x) => [x.id, x.checked]));
-  checar(tipos.length === 3 && tipos.every(([, c]) => c), `esperava 3 checkboxes marcados: ${JSON.stringify(tipos)}`);
+  checar(tipos.length === 4 && tipos.every(([, c]) => c), `esperava 4 checkboxes marcados: ${JSON.stringify(tipos)}`);
+  // sono profundo: 25 min por padrão, o usuário troca e fica salvo (fora da faixa volta ao padrão)
+  checar(await page.inputValue('#pushSonoMin') === '25', 'aviso de sono deveria vir com 25 min');
+  await page.fill('#pushSonoMin', '30');
+  await page.dispatchEvent('#pushSonoMin', 'change');
+  const comMin = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:push-prefs')));
+  checar(comMin && comMin.sonoMin === 30, `minutos do sono não salvaram: ${JSON.stringify(comMin)}`);
+  await page.fill('#pushSonoMin', '0');
+  await page.dispatchEvent('#pushSonoMin', 'change');
+  checar(await page.inputValue('#pushSonoMin') === '25', 'minutos inválidos deveriam voltar a 25');
+  checar(await page.locator('.push-sono-ref').textContent().then((t) => /20 min/.test(t)), 'referência dos 20–40 min sumiu');
   await page.click('label:has(#pushPref-salto)');
   const prefsSalvas = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:push-prefs')));
   checar(prefsSalvas && prefsSalvas.salto === false && prefsSalvas.previsao === true, `preferência não salvou: ${JSON.stringify(prefsSalvas)}`);
