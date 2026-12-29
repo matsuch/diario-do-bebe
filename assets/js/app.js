@@ -2886,7 +2886,37 @@ function renderPushTipos() {
     });
     linha.append(texto, caixaMarca);
     caixa.append(linha);
+    if (t.minutos) caixa.append(linhaMinutosSono(atuais.sonoMin));
   });
+}
+
+/** Campo de minutos do aviso de sono profundo + a referência dos 20–40 min. */
+function linhaMinutosSono(atual) {
+  const bloco = el('div', 'push-sono');
+  const rotulo = el('label', 'push-sono-campo');
+  rotulo.htmlFor = 'pushSonoMin';
+  const campo = document.createElement('input');
+  campo.type = 'number';
+  campo.id = 'pushSonoMin';
+  campo.inputMode = 'numeric';
+  campo.min = String(PUSH.SONO_MIN_MIN);
+  campo.max = String(PUSH.SONO_MIN_MAX);
+  campo.step = '1';
+  campo.value = String(atual);
+  rotulo.append(el('span', null, 'Avisar depois de'), campo, el('span', null, 'min de sono'));
+  campo.addEventListener('change', () => {
+    const min = PUSH.minutosValidos(campo.value);
+    campo.value = String(min);
+    PUSH.definirPref('sonoMin', min, { familyCode: SYNC.getCode(), device: S.deviceName() })
+      .then(() => toast(`Aviso de sono em ${min} min neste aparelho`))
+      .catch(() => toast('Salvo aqui; vai pro servidor na próxima sincronização'));
+  });
+  const ref = el('p', 'muted small push-sono-ref',
+    'Por que uns 25 min? O recém-nascido pega no sono pelo <strong>sono ativo</strong> (leve: mexe, faz careta, acorda fácil) e só passa ao <strong>sono quieto</strong> (profundo) depois de uns 20 min; o ciclo inteiro dura de 30 a 50 min. Entre 20 e 40 min costuma ser a melhor hora de deitar. Por volta dos 3 a 4 meses o bebê começa a entrar direto no sono profundo, e o tempo ideal pode mudar. '
+    + '<a href="https://tresillian.org.au/baby/sleep/sleep-cycles" target="_blank" rel="noopener">Tresillian</a> · '
+    + '<a href="https://raisingchildren.net.au/newborns/sleep/understanding-sleep/newborn-sleep" target="_blank" rel="noopener">Raising Children Network</a>');
+  bloco.append(rotulo, ref);
+  return bloco;
 }
 
 /** Mantém a inscrição do aparelho apontando para a família atual. */

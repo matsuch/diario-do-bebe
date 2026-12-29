@@ -139,5 +139,32 @@ await teste('falha no envio desmarca o dedup (reenvia no próximo tick)', async 
   assert.equal(r.enviados, 1, 'deveria reenviar depois da falha');
 });
 
+await teste('aviso de sono profundo: sai nos minutos de cada aparelho, uma vez por soneca', async () => {
+  const now = 10 * MS_HOUR;
+  const inicio = now - 26 * MS_MIN;
+  const db = fakeDb({ now, families: [{ key: FAM, profile: perfil() }], active: { [FAM]: { sleep: { startAt: inicio } } } });
+  db.sleepMinutes = async () => [25, 40];
+  const enviados = [];
+  const publish = async (fam, payload, opts) => { enviados.push({ payload, opts }); };
+  const r = await runCron(db, { publish });
+  assert.equal(r.enviados, 1, 'só o de 25 min venceu (o de 40 ainda não)');
+  assert.equal(enviados[0].opts.pref, 'sono');
+  assert.equal(enviados[0].opts.sonoMin, 25, 'vai só para quem escolheu 25 min');
+  assert.match(enviados[0].payload.body, /26 min/);
+  assert.equal(enviados[0].payload.tag, `sono:${inicio}:25`);
+  const r2 = await runCron(db, { publish });
+  assert.equal(r2.enviados, 0, 'não repete na mesma soneca');
+});
+
+await teste('aviso de sono: sem soneca rodando ou atrasado demais, não sai', async () => {
+  const now = 10 * MS_HOUR;
+  const semSono = fakeDb({ now, families: [{ key: FAM, profile: perfil() }] });
+  semSono.sleepMinutes = async () => [25];
+  assert.equal((await runCron(semSono, capturador())).enviados, 0);
+  const velho = fakeDb({ now, families: [{ key: FAM, profile: perfil() }], active: { [FAM]: { sleep: { startAt: now - 50 * MS_MIN } } } });
+  velho.sleepMinutes = async () => [25];
+  assert.equal((await runCron(velho, capturador())).enviados, 0, '25 min passou há 25 min: desiste');
+});
+
 if (falhas) { console.error(`\n${falhas} teste(s) falharam.`); process.exit(1); }
 console.log('\nOK — robô de avisos automáticos (cron-core) passou.');

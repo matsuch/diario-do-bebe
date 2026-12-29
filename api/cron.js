@@ -14,7 +14,7 @@
  */
 import { neon } from '@neondatabase/serverless';
 import { runCron } from '../lib/cron-core.mjs';
-import { ensurePushSchema, sendToFamily } from '../lib/web-push.mjs';
+import { ensurePushSchema, sendToFamily, minutosSonoDaFamilia } from '../lib/web-push.mjs';
 
 let _sql = null;
 function getSql() {
@@ -56,6 +56,9 @@ const db = {
   async getActive(key) {
     const r = await sql`select kind, data from active_timers where family_key = ${key}`;
     return Object.fromEntries(r.map((row) => [row.kind, row.data]));
+  },
+  sleepMinutes(key) {
+    return minutosSonoDaFamilia(sql, key);
   },
   async markSent(key, pushKey) {
     const r = await sql`

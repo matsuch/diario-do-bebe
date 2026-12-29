@@ -15,19 +15,32 @@ const KEY_PREFS = 'rotina-bebe:push-prefs';
 const KEY_ENDPOINT = 'rotina-bebe:push-endpoint';
 
 /**
- * Os três tipos de aviso; cada aparelho marca os que quer em Alertas.
+ * Os tipos de aviso; cada aparelho marca os que quer em Alertas.
  * A escolha fica neste aparelho e vai junto da inscrição para o servidor.
  */
 export const TIPOS = [
   { id: 'previsao', rotulo: 'Mamada e soneca chegando', detalhe: '10 min antes da próxima mamada ou soneca prevista' },
   { id: 'inicio', rotulo: 'Início em outro celular', detalhe: 'quando alguém começa uma mamada ou soneca em outro aparelho' },
   { id: 'salto', rotulo: 'Saltos de desenvolvimento', detalhe: 'quando começa um período de salto' },
+  { id: 'sono', rotulo: 'Sono profundo', detalhe: 'quando a soneca passa do tempo abaixo, boa hora de tirar do colo', minutos: true },
 ];
+
+/** Minutos de sono até o aviso de 'sono' (igual a lib/web-push.mjs). */
+export const SONO_MIN_PADRAO = 25;
+export const SONO_MIN_MIN = 5;
+export const SONO_MIN_MAX = 120;
+
+export function minutosValidos(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= SONO_MIN_MIN && n <= SONO_MIN_MAX ? n : SONO_MIN_PADRAO;
+}
 
 export function prefs() {
   let salvas = {};
   try { salvas = JSON.parse(localStorage.getItem(KEY_PREFS) || '{}') || {}; } catch { /* ignora */ }
-  return Object.fromEntries(TIPOS.map((t) => [t.id, salvas[t.id] !== false]));
+  const out = Object.fromEntries(TIPOS.map((t) => [t.id, salvas[t.id] !== false]));
+  out.sonoMin = minutosValidos(salvas.sonoMin);
+  return out;
 }
 
 /** Endpoint da inscrição deste aparelho (o sync manda, para o aviso de início pular quem começou). */
@@ -138,7 +151,7 @@ export async function renovar({ familyCode, device }) {
 /** Grava a escolha de um tipo de aviso e manda ao servidor (se o aparelho estiver inscrito). */
 export async function definirPref(id, valor, { familyCode, device }) {
   const atual = prefs();
-  atual[id] = !!valor;
+  atual[id] = id === 'sonoMin' ? minutosValidos(valor) : !!valor;
   localStorage.setItem(KEY_PREFS, JSON.stringify(atual));
   await renovar({ familyCode, device });
 }
