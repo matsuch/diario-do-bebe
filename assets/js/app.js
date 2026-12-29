@@ -3058,3 +3058,17 @@ if ('serviceWorker' in navigator) {
     }).catch((err) => console.warn('SW falhou:', err));
   });
 }
+
+// Sem zoom: o Safari do iPhone ignora user-scalable=no, então barramos a pinça e o toque duplo aqui.
+(() => {
+  const bloquear = (e) => e.preventDefault();
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, bloquear, { passive: false }));
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  let ultimoToque = 0;
+  document.addEventListener('touchend', (e) => {
+    const agora = Date.now();
+    const campo = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+    if (!campo && agora - ultimoToque < 300) e.preventDefault();
+    ultimoToque = agora;
+  }, { passive: false });
+})();
