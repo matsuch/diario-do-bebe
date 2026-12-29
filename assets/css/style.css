@@ -42,6 +42,8 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* sem zoom: tira o zoom do toque duplo e o ajuste de texto do iOS */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 [hidden] { display: none !important; }
 
 body {
@@ -64,6 +66,8 @@ body {
 
 h1, h2, h3 { margin: 0; font-weight: 800; letter-spacing: -0.02em; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+/* iOS dá zoom ao focar campo com letra menor que 16px */
+input, select, textarea { font-size: max(16px, 1em); }
 
 :focus-visible { outline: 2px solid var(--sleep); outline-offset: 2px; border-radius: 6px; }
 

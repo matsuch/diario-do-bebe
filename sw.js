@@ -1,5 +1,5 @@
 /* Service worker: deixa o app abrir offline (madrugada, dados ruins, avião). */
-const CACHE = 'rotina-bebe-v61';
+const CACHE = 'rotina-bebe-v62';
 const ARQUIVOS = [
   './',
   './index.html',
