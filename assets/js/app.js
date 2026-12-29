@@ -2911,10 +2911,11 @@ function linhaMinutosSono(atual) {
       .then(() => toast(`Aviso de sono em ${min} min neste aparelho`))
       .catch(() => toast('Salvo aqui; vai pro servidor na próxima sincronização'));
   });
-  const ref = el('p', 'muted small push-sono-ref',
-    'Por que uns 25 min? O recém-nascido pega no sono pelo <strong>sono ativo</strong> (leve: mexe, faz careta, acorda fácil) e só passa ao <strong>sono quieto</strong> (profundo) depois de uns 20 min; o ciclo inteiro dura de 30 a 50 min. Entre 20 e 40 min costuma ser a melhor hora de deitar. Por volta dos 3 a 4 meses o bebê começa a entrar direto no sono profundo, e o tempo ideal pode mudar. '
+  const ref = el('details', 'muted small push-sono-ref');
+  ref.append(el('summary', null, 'Por que 25 minutos?'), el('p', null,
+    'O recém-nascido pega no sono pelo <strong>sono ativo</strong> (leve: mexe, faz careta, acorda fácil) e só passa ao <strong>sono quieto</strong> (profundo) depois de uns 20 min; o ciclo inteiro dura de 30 a 50 min. Entre 20 e 40 min costuma ser a melhor hora de deitar. Por volta dos 3 a 4 meses o bebê começa a entrar direto no sono profundo, e o tempo ideal pode mudar. '
     + '<a href="https://tresillian.org.au/baby/sleep/sleep-cycles" target="_blank" rel="noopener">Tresillian</a> · '
-    + '<a href="https://raisingchildren.net.au/newborns/sleep/understanding-sleep/newborn-sleep" target="_blank" rel="noopener">Raising Children Network</a>');
+    + '<a href="https://raisingchildren.net.au/newborns/sleep/understanding-sleep/newborn-sleep" target="_blank" rel="noopener">Raising Children Network</a>'));
   bloco.append(rotulo, ref);
   return bloco;
 }
