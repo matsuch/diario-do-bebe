@@ -379,7 +379,10 @@ try {
   await page.fill('#pushSonoMin', '0');
   await page.dispatchEvent('#pushSonoMin', 'change');
   checar(await page.inputValue('#pushSonoMin') === '25', 'minutos inválidos deveriam voltar a 25');
-  checar(await page.locator('.push-sono-ref').textContent().then((t) => /20 min/.test(t)), 'referência dos 20–40 min sumiu');
+  checar(await page.locator('.push-sono-ref summary').textContent() === 'Por que 25 minutos?', 'pergunta da referência sumiu');
+  checar(!(await page.locator('.push-sono-ref p').isVisible()), 'referência deveria começar fechada');
+  await page.click('.push-sono-ref summary');
+  checar(await page.locator('.push-sono-ref p').isVisible(), 'referência deveria abrir ao tocar na pergunta');
   await page.click('label:has(#pushPref-salto)');
   const prefsSalvas = await page.evaluate(() => JSON.parse(localStorage.getItem('rotina-bebe:push-prefs')));
   checar(prefsSalvas && prefsSalvas.salto === false && prefsSalvas.previsao === true, `preferência não salvou: ${JSON.stringify(prefsSalvas)}`);

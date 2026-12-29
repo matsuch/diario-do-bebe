@@ -952,4 +952,7 @@ body.com-dock .toast { bottom: calc(var(--tabbar-h) + var(--dock-h) + 10px); }
 .push-sono { padding: 4px 0 12px; }
 .push-sono-campo { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .push-sono-campo input { width: 72px; font-size: 16px; padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface-2); color: inherit; text-align: center; }
-.push-sono-ref { margin: 8px 0 0; line-height: 1.5; }
+.push-sono-ref { margin: 6px 0 0; line-height: 1.5; }
+.push-sono-ref summary { display: inline; list-style: none; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.push-sono-ref summary::-webkit-details-marker { display: none; }
+.push-sono-ref p { margin: 6px 0 0; }
