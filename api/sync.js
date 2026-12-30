@@ -13,6 +13,9 @@ import { familyKey } from '../lib/family-key.mjs';
 import { applySync, sanitizeActive } from '../lib/sync-core.mjs';
 import { INICIO_KINDS } from '../lib/inicio.mjs';
 import { avisarInicios } from '../lib/inicio-push.mjs';
+import { iniciosNovos } from '../lib/inicio.mjs';
+import { agendarSono } from '../lib/sono-agendado.mjs';
+import { send } from '@vercel/queue';
 
 // Inicialização preguiçosa: não quebra no cold start se DATABASE_URL faltar.
 let _sql = null;
@@ -181,6 +184,12 @@ export default async function handler(req, res) {
       const exceto = typeof body.pushEndpoint === 'string' ? body.pushEndpoint : null;
       await avisarInicios(sql, key, anteriores, recebidos, exceto)
         .catch((err) => console.error('aviso de início falhou:', err));
+      // Soneca nova: agenda o aviso de sono profundo na fila (sai na hora, sem depender do cron).
+      for (const n of iniciosNovos(anteriores, recebidos).filter((x) => x.kind === 'sleep')) {
+        const startAt = Number(recebidos.find((r) => r.kind === 'sleep')?.data?.startAt);
+        await agendarSono(sql, send, key, startAt)
+          .catch((err) => console.error('agendar aviso de sono falhou:', err));
+      }
     }
     return res.status(200).json(resultado);
   } catch (err) {

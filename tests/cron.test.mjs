@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert';
 import { runCron } from '../lib/cron-core.mjs';
+import { mensagensSono } from '../lib/sono-agendado.mjs';
 import { MS_MIN, MS_HOUR } from '../lib/agenda-core.mjs';
 
 let falhas = 0;
@@ -164,6 +165,17 @@ await teste('aviso de sono: sem soneca rodando ou atrasado demais, não sai', as
   const velho = fakeDb({ now, families: [{ key: FAM, profile: perfil() }], active: { [FAM]: { sleep: { startAt: now - 50 * MS_MIN } } } });
   velho.sleepMinutes = async () => [25];
   assert.equal((await runCron(velho, capturador())).enviados, 0, '25 min passou há 25 min: desiste');
+});
+
+await teste('sono agendado: uma mensagem atrasada por tempo escolhido, com chave estável', async () => {
+  const now = 10 * MS_HOUR;
+  const ms = mensagensSono('famkey', now - 60000, [25, 40], now);
+  assert.equal(ms.length, 2);
+  assert.equal(ms[0].delaySeconds, 24 * 60, 'começou há 1 min: faltam 24 min');
+  assert.equal(ms[1].delaySeconds, 39 * 60);
+  assert.deepEqual(ms[0].payload, { familyKey: 'famkey', startAt: now - 60000, min: 25 });
+  assert.equal(ms[0].idempotencyKey, `sono:famkey:${now - 60000}:25`);
+  assert.equal(mensagensSono('f', now - 30 * MS_MIN, [25], now)[0].delaySeconds, 0, 'já passou: sai na hora');
 });
 
 if (falhas) { console.error(`\n${falhas} teste(s) falharam.`); process.exit(1); }
