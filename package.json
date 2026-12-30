@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
+    "@vercel/queue": "^0.12.1",
     "web-push": "^3.6.7"
   }
 }

@@ -2,6 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "functions": {
-    "api/sync.js": { "maxDuration": 10 }
+    "api/sync.js": {
+      "maxDuration": 10
+    },
+    "api/sono.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "sono"
+        }
+      ]
+    }
   }
 }
