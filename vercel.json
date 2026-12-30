@@ -12,6 +12,14 @@
           "topic": "sono"
         }
       ]
+    },
+    "api/aviso.js": {
+      "experimentalTriggers": [
+        {
+          "type": "queue/v2beta",
+          "topic": "aviso"
+        }
+      ]
     }
   }
 }

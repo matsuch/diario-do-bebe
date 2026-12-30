@@ -5,6 +5,7 @@
 import assert from 'node:assert';
 import { runCron } from '../lib/cron-core.mjs';
 import { mensagensSono } from '../lib/sono-agendado.mjs';
+import { alvosPrevisao, mensagensPrevisao } from '../lib/previsao-agendada.mjs';
 import { MS_MIN, MS_HOUR } from '../lib/agenda-core.mjs';
 
 let falhas = 0;
@@ -176,6 +177,27 @@ await teste('sono agendado: uma mensagem atrasada por tempo escolhido, com chave
   assert.deepEqual(ms[0].payload, { familyKey: 'famkey', startAt: now - 60000, min: 25 });
   assert.equal(ms[0].idempotencyKey, `sono:famkey:${now - 60000}:25`);
   assert.equal(mensagensSono('f', now - 30 * MS_MIN, [25], now)[0].delaySeconds, 0, 'já passou: sai na hora');
+});
+
+await teste('previsão agendada: mensagem 10 min antes da mamada prevista, chave pelo horário', async () => {
+  const now = 10 * MS_HOUR;
+  const perfilFixo = { ...perfil(), settings: { ...perfil().settings, feedMode: 'intervalo' } };
+  const eventos = [{ type: 'feed', at: now - 60 * MS_MIN, endAt: now - 40 * MS_MIN }];
+  const alvos = alvosPrevisao(perfilFixo, eventos, {}, now);
+  const feed = alvos.find((a) => a.kind === 'feed');
+  assert.equal(feed.at, now + 140 * MS_MIN, 'fim da última + 180 min');
+  const ms = mensagensPrevisao('famkey', alvos, now);
+  assert.equal(ms.length, 1);
+  assert.equal(ms[0].delaySeconds, 130 * 60 + 5, '10 min antes, com 5 s de folga');
+  assert.deepEqual(ms[0].payload, { familyKey: 'famkey' });
+  assert.equal(ms[0].idempotencyKey, `prev:famkey:feed:${Math.round(feed.at / MS_MIN)}`);
+  assert.equal(alvosPrevisao(perfilFixo, eventos, { feed: { startAt: now } }, now).length, 0, 'mamando: nada a agendar');
+});
+
+await teste('previsão agendada: alvo já na janela ou longe demais não enfileira', async () => {
+  const now = 10 * MS_HOUR;
+  assert.equal(mensagensPrevisao('f', [{ kind: 'feed', at: now + 5 * MS_MIN }], now).length, 0, 'janela já aberta: o cron/aviso cobre');
+  assert.equal(mensagensPrevisao('f', [{ kind: 'nap', at: now + 13 * MS_HOUR }], now).length, 0, 'mais de 12 h');
 });
 
 if (falhas) { console.error(`\n${falhas} teste(s) falharam.`); process.exit(1); }

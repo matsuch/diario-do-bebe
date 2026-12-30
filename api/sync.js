@@ -16,6 +16,8 @@ import { avisarInicios } from '../lib/inicio-push.mjs';
 import { iniciosNovos } from '../lib/inicio.mjs';
 import { agendarSono } from '../lib/sono-agendado.mjs';
 import { send } from '@vercel/queue';
+import { agendarPrevisao } from '../lib/previsao-agendada.mjs';
+import { cronDb } from '../lib/cron-db.mjs';
 
 // Inicialização preguiçosa: não quebra no cold start se DATABASE_URL faltar.
 let _sql = null;
@@ -190,6 +192,12 @@ export default async function handler(req, res) {
         await agendarSono(sql, send, key, startAt)
           .catch((err) => console.error('agendar aviso de sono falhou:', err));
       }
+    }
+    // A rotina mudou: agenda o aviso de mamada/soneca prevista na fila (sai na hora, sem depender do cron).
+    const mudou = (Array.isArray(body.events) && body.events.length > 0) || recebidos.length > 0;
+    if (mudou) {
+      await agendarPrevisao(cronDb(sql), send, key)
+        .catch((err) => console.error('agendar previsão falhou:', err));
     }
     return res.status(200).json(resultado);
   } catch (err) {
