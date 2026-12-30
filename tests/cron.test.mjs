@@ -194,9 +194,13 @@ await teste('previsão agendada: mensagem 10 min antes da mamada prevista, chave
   assert.equal(alvosPrevisao(perfilFixo, eventos, { feed: { startAt: now } }, now).length, 0, 'mamando: nada a agendar');
 });
 
-await teste('previsão agendada: alvo já na janela ou longe demais não enfileira', async () => {
+await teste('previsão agendada: janela aberta sai na hora; longe ou atrasado demais não', async () => {
   const now = 10 * MS_HOUR;
-  assert.equal(mensagensPrevisao('f', [{ kind: 'feed', at: now + 5 * MS_MIN }], now).length, 0, 'janela já aberta: o cron/aviso cobre');
+  const aberta = mensagensPrevisao('f', [{ kind: 'nap', at: now + 5 * MS_MIN }], now);
+  assert.equal(aberta.length, 1, 'janela já aberta: sai na hora');
+  assert.equal(aberta[0].delaySeconds, 5);
+  assert.equal(mensagensPrevisao('f', [{ kind: 'nap', at: now + 5 * MS_MIN }], now, { soFuturos: true }).length, 0, 'reagendamento: só futuros');
+  assert.equal(mensagensPrevisao('f', [{ kind: 'feed', at: now - 50 * MS_MIN }], now).length, 0, 'atrasado demais');
   assert.equal(mensagensPrevisao('f', [{ kind: 'nap', at: now + 13 * MS_HOUR }], now).length, 0, 'mais de 12 h');
 });
 

@@ -194,7 +194,8 @@ export default async function handler(req, res) {
       }
     }
     // A rotina mudou: agenda o aviso de mamada/soneca prevista na fila (sai na hora, sem depender do cron).
-    const mudou = (Array.isArray(body.events) && body.events.length > 0) || recebidos.length > 0;
+    const mudou = (Array.isArray(body.events) && body.events.length > 0) || recebidos.length > 0
+      || !!(body.profile && typeof body.profile.data === 'object' && body.profile.data); // intervalo/modo mudam a previsão
     if (mudou) {
       await agendarPrevisao(cronDb(sql), send, key)
         .catch((err) => console.error('agendar previsão falhou:', err));
