@@ -30,6 +30,7 @@ export const POST = handleCallback(async (msg) => {
     publish: (key, payload, opts) => sendToFamily(sql, key, payload, opts),
     log: (m) => console.log('[aviso]', m),
   });
-  await agendarPrevisao(db, send, familyKey, now).catch((err) => console.error('reagendar falhou:', err));
-  if (r.falhas && !r.enviados) throw new Error(r.ultimoErro || 'push falhou'); // a fila tenta de novo
+  await agendarPrevisao(db, send, familyKey, now, { soFuturos: true }).catch((err) => console.error('reagendar falhou:', err));
+  // Algum aviso falhou: a fila tenta de novo (os que já saíram são pulados pelo dedup).
+  if (r.falhas) throw new Error(r.ultimoErro || 'push falhou');
 }, { retry: (err, meta) => (meta.deliveryCount > 3 ? { acknowledge: true } : { afterSeconds: 30 }) });
